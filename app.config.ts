@@ -1,9 +1,12 @@
 import type { ExpoConfig } from "expo/config";
 
 const projectRef = "vqezljfhqlxekyzfqtyo";
-const supabaseUrl =
+const rawSupabaseUrl =
   process.env.EXPO_PUBLIC_SUPABASE_URL ??
   `https://${projectRef}.supabase.co`;
+const supabaseUrl = rawSupabaseUrl
+  .replace(/\/rest\/v1\/?$/, "")
+  .replace(/\/$/, "");
 
 const config: ExpoConfig = {
   name: "Quran School",

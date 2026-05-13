@@ -11,9 +11,13 @@ type ExpoExtra = {
 };
 
 const extra = (Constants.expoConfig?.extra ?? {}) as ExpoExtra;
+const normalizeSupabaseUrl = (url: string) =>
+  url.replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
 
 export const projectRef = extra.projectRef ?? "";
-export const supabaseUrl = extra.supabaseUrl ?? "";
+export const supabaseUrl = extra.supabaseUrl
+  ? normalizeSupabaseUrl(extra.supabaseUrl)
+  : "";
 export const supabaseAnonKey = extra.supabaseAnonKey ?? "";
 export const hasSupabaseCredentials = Boolean(supabaseUrl && supabaseAnonKey);
 

@@ -1,0 +1,157 @@
+import { useState } from "react";
+import { View } from "react-native";
+
+import { StudentCard } from "../components/cards";
+import {
+  ChoiceRow,
+  EmptyState,
+  Field,
+  PrimaryButton,
+  Section,
+  SmallButton,
+} from "../components/ui";
+import { supabase } from "../lib/supabase";
+import { styles } from "../theme/styles";
+import type { AppData, Profile, StudentGender } from "../types";
+import { canManageSchool } from "../utils/school";
+
+type ScreenProps = {
+  data: AppData;
+  onRefresh: () => void;
+  profile: Profile;
+  setNotice: (message: string) => void;
+};
+
+export function StudentsScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
+  const [showForm, setShowForm] = useState(false);
+  const visibleStudents =
+    profile.role === "parent"
+      ? data.students.filter((student) => student.parent_id === profile.id)
+      : data.students;
+
+  return (
+    <View style={styles.stack}>
+      <Section
+        title={profile.role === "parent" ? "My children" : "Students"}
+        action={
+          canManageSchool(profile.role) ? (
+            <SmallButton
+              label={showForm ? "Close" : "Register"}
+              onPress={() => setShowForm((value) => !value)}
+            />
+          ) : undefined
+        }
+      >
+        {showForm ? (
+          <StudentForm data={data} onRefresh={onRefresh} setNotice={setNotice} />
+        ) : null}
+
+        {visibleStudents.length === 0 ? (
+          <EmptyState text="No students found." />
+        ) : (
+          visibleStudents.map((student) => (
+            <StudentCard key={student.id} data={data} student={student} />
+          ))
+        )}
+      </Section>
+    </View>
+  );
+}
+
+function StudentForm({
+  data,
+  onRefresh,
+  setNotice,
+}: {
+  data: AppData;
+  onRefresh: () => void;
+  setNotice: (message: string) => void;
+}) {
+  const parents = data.profiles.filter((person) => person.role === "parent");
+  const classChoices = data.classes.map((classRow) => ({
+    label: classRow.name,
+    value: classRow.id,
+    detail: `${classRow.current_students ?? 0}/${classRow.capacity ?? 0} students`,
+  }));
+  const parentChoices = parents.map((parent) => ({
+    label: parent.full_name,
+    value: parent.id,
+    detail: parent.phone_number ?? "Parent",
+  }));
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [gender, setGender] = useState<StudentGender>("male");
+  const [parentId, setParentId] = useState(parentChoices[0]?.value ?? "");
+  const [classId, setClassId] = useState(classChoices[0]?.value ?? "");
+  const [notes, setNotes] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const canSubmit = firstName.trim().length > 1 && lastName.trim().length > 1 && parentId;
+
+  const handleSubmit = async () => {
+    setIsSubmitting(true);
+    setNotice("");
+
+    const { error } = await supabase.from("students").insert({
+      first_name: firstName.trim(),
+      last_name: lastName.trim(),
+      gender,
+      parent_id: parentId,
+      class_id: classId || null,
+      notes: notes.trim() || null,
+    });
+
+    if (error) {
+      setNotice(error.message);
+    } else {
+      setFirstName("");
+      setLastName("");
+      setNotes("");
+      onRefresh();
+    }
+
+    setIsSubmitting(false);
+  };
+
+  return (
+    <View style={styles.formBox}>
+      <View style={styles.fieldRow}>
+        <Field label="First name" value={firstName} onChangeText={setFirstName} />
+        <Field label="Last name" value={lastName} onChangeText={setLastName} />
+      </View>
+
+      <ChoiceRow
+        choices={[
+          { label: "Male", value: "male" },
+          { label: "Female", value: "female" },
+        ]}
+        label="Gender"
+        onChange={(value) => setGender(value as StudentGender)}
+        value={gender}
+      />
+
+      <ChoiceRow
+        choices={parentChoices}
+        emptyText="No parent profiles available."
+        label="Parent"
+        onChange={setParentId}
+        value={parentId}
+      />
+
+      <ChoiceRow
+        choices={classChoices}
+        emptyText="No classes available."
+        label="Class"
+        onChange={setClassId}
+        value={classId}
+      />
+
+      <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
+      <PrimaryButton
+        disabled={!canSubmit || isSubmitting}
+        label={isSubmitting ? "Saving..." : "Save student"}
+        onPress={handleSubmit}
+      />
+    </View>
+  );
+}

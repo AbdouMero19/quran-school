@@ -1,231 +1,229 @@
-import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import type { Session } from "@supabase/supabase-js";
+import { useCallback, useEffect, useState } from "react";
 import {
-  SafeAreaProvider,
-  SafeAreaView,
-} from "react-native-safe-area-context";
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 
-import {
-  hasSupabaseCredentials,
-  projectRef,
-  supabaseUrl,
-} from "./src/lib/supabase";
-
-type ConnectionState = "idle" | "loading" | "ready" | "error";
+import { AppFrame } from "./src/components/AppFrame";
+import { CenteredState, InlineNotice } from "./src/components/ui";
+import { roleLabels } from "./src/constants/school";
+import { createDemoData } from "./src/data/demoData";
+import { emptyData, fetchSchoolData, fetchUserProfile } from "./src/lib/schoolData";
+import { hasSupabaseCredentials, supabase } from "./src/lib/supabase";
+import { ScreenRouter } from "./src/navigation/ScreenRouter";
+import { getTabs } from "./src/navigation/tabs";
+import { LoginScreen } from "./src/screens/LoginScreen";
+import { styles } from "./src/theme/styles";
+import type { AppData, Profile, TabKey } from "./src/types";
 
 export default function App() {
-  const [connectionState, setConnectionState] =
-    useState<ConnectionState>("idle");
-  const [message, setMessage] = useState(
-    hasSupabaseCredentials
-      ? "Supabase credentials are loaded. You can now wire queries and auth flows."
-      : "Add your anon key in .env to finish the connection.",
-  );
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [data, setData] = useState<AppData>(emptyData);
+  const [activeTab, setActiveTab] = useState<TabKey>("overview");
+  const [isBooting, setIsBooting] = useState(true);
+  const [isLoadingData, setIsLoadingData] = useState(false);
+  const [notice, setNotice] = useState("");
 
-  const runSetupCheck = () => {
-    if (!hasSupabaseCredentials) {
-      setConnectionState("error");
-      setMessage("Add your anon key in .env to finish the connection.");
-      return;
+  const loadData = useCallback(async (currentProfile: Profile) => {
+    setIsLoadingData(true);
+    setNotice("");
+
+    try {
+      setData(await fetchSchoolData(currentProfile));
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Could not load school data.";
+      setData(createDemoData(currentProfile));
+      setNotice(`Showing local demo data only. Supabase read failed: ${message}`);
+    } finally {
+      setIsLoadingData(false);
     }
-
-    setConnectionState("ready");
-    setMessage(
-      "Supabase credentials are loaded. The next step is connecting your screens to real tables.",
-    );
-  };
-
-  useEffect(() => {
-    runSetupCheck();
   }, []);
 
-  const statusTone =
-    connectionState === "ready"
-      ? styles.success
-      : connectionState === "error"
-        ? styles.error
-        : styles.pending;
+  const loadProfile = useCallback(
+    async (userId: string) => {
+      setIsLoadingData(true);
+      setNotice("");
+
+      try {
+        const profileRow = await fetchUserProfile(userId);
+
+        if (!profileRow) {
+          setProfile(null);
+          setData(emptyData);
+          setNotice(
+            "This login works, but it does not have a profile row yet. Add a matching row in the profiles table.",
+          );
+          return;
+        }
+
+        setProfile(profileRow);
+        setActiveTab(profileRow.role === "parent" ? "children" : "overview");
+        await loadData(profileRow);
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Could not load your profile.";
+        setProfile(null);
+        setData(emptyData);
+        setNotice(`Could not load your profile: ${message}`);
+      } finally {
+        setIsLoadingData(false);
+      }
+    },
+    [loadData],
+  );
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const boot = async () => {
+      const { data: sessionData } = await supabase.auth.getSession();
+
+      if (!isMounted) {
+        return;
+      }
+
+      setSession(sessionData.session);
+      if (sessionData.session?.user.id) {
+        await loadProfile(sessionData.session.user.id);
+      }
+      setIsBooting(false);
+    };
+
+    void boot();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+
+      if (nextSession?.user.id) {
+        void loadProfile(nextSession.user.id);
+      } else {
+        setProfile(null);
+        setData(emptyData);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
+  }, [loadProfile]);
+
+  const handleRefresh = () => {
+    if (profile) {
+      void loadData(profile);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    setSession(null);
+    setProfile(null);
+    setData(emptyData);
+    setNotice("");
+  };
+
+  if (!hasSupabaseCredentials) {
+    return (
+      <AppFrame>
+        <CenteredState
+          title="Missing Supabase config"
+          body="Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in .env."
+        />
+      </AppFrame>
+    );
+  }
+
+  if (isBooting) {
+    return (
+      <AppFrame>
+        <CenteredState title="Loading school" body="Preparing your session." />
+      </AppFrame>
+    );
+  }
+
+  if (!session || !profile) {
+    return (
+      <AppFrame>
+        <LoginScreen notice={notice} />
+      </AppFrame>
+    );
+  }
+
+  const tabs = getTabs(profile.role);
 
   return (
-    <SafeAreaProvider>
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar style="light" />
-        <View style={styles.backgroundOrbTop} />
-        <View style={styles.backgroundOrbBottom} />
-
-        <View style={styles.screen}>
-          <View style={styles.heroCard}>
-            <Text style={styles.eyebrow}>Expo + Supabase starter</Text>
-            <Text style={styles.title}>Quran School</Text>
-            <Text style={styles.subtitle}>
-              Your React Native app is scaffolded and pointed at the Supabase
-              project you shared.
-            </Text>
-
-            <View style={styles.badgeRow}>
-              <View style={styles.badge}>
-                <Text style={styles.badgeLabel}>Project ref</Text>
-                <Text style={styles.badgeValue}>{projectRef}</Text>
-              </View>
-              <View style={styles.badge}>
-                <Text style={styles.badgeLabel}>Status</Text>
-                <Text style={[styles.badgeValue, statusTone]}>
-                  {connectionState.toUpperCase()}
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.panel}>
-            <Text style={styles.panelLabel}>Supabase URL</Text>
-            <Text style={styles.panelValue}>{supabaseUrl}</Text>
-          </View>
-
-          <View style={styles.panel}>
-            <Text style={styles.panelLabel}>Setup status</Text>
-            <View style={styles.statusRow}>
-              <Text style={styles.panelValue}>{message}</Text>
-            </View>
-          </View>
-
-          <View style={styles.panel}>
-            <Text style={styles.panelLabel}>Next step</Text>
-            <Text style={styles.panelValue}>
-              Start by reading from a real table or adding sign-in screens so we
-              can verify app-level access against your project schema.
+    <AppFrame>
+      <View style={styles.appShell}>
+        <View style={styles.topBar}>
+          <View style={styles.identityBlock}>
+            <Text style={styles.appName}>Quran School</Text>
+            <Text style={styles.mutedText}>
+              {profile.full_name} - {roleLabels[profile.role]}
             </Text>
           </View>
-
-          <Pressable onPress={runSetupCheck} style={styles.button}>
-            <Text style={styles.buttonText}>Refresh setup state</Text>
+          <Pressable onPress={handleSignOut} style={styles.ghostButton}>
+            <Text style={styles.ghostButtonText}>Sign out</Text>
           </Pressable>
         </View>
-      </SafeAreaView>
-    </SafeAreaProvider>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.tabScroller}
+          contentContainerStyle={styles.tabRow}
+        >
+          {tabs.map((tab) => (
+            <Pressable
+              key={tab.key}
+              onPress={() => setActiveTab(tab.key)}
+              style={[
+                styles.tabButton,
+                activeTab === tab.key && styles.tabButtonActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.tabButtonText,
+                  activeTab === tab.key && styles.tabButtonTextActive,
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        {notice ? (
+          <View style={styles.noticeWrap}>
+            <InlineNotice message={notice} />
+          </View>
+        ) : null}
+
+        <ScrollView
+          style={styles.content}
+          contentContainerStyle={styles.contentInner}
+          refreshControl={
+            <RefreshControl refreshing={isLoadingData} onRefresh={handleRefresh} />
+          }
+        >
+          <ScreenRouter
+            activeTab={activeTab}
+            data={data}
+            isLoading={isLoadingData}
+            onRefresh={handleRefresh}
+            profile={profile}
+            setNotice={setNotice}
+          />
+        </ScrollView>
+      </View>
+    </AppFrame>
   );
 }
-
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: "#123c33",
-  },
-  screen: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingVertical: 24,
-    gap: 16,
-  },
-  backgroundOrbTop: {
-    position: "absolute",
-    top: -70,
-    right: -40,
-    width: 220,
-    height: 220,
-    borderRadius: 999,
-    backgroundColor: "#d7c184",
-    opacity: 0.28,
-  },
-  backgroundOrbBottom: {
-    position: "absolute",
-    bottom: 40,
-    left: -55,
-    width: 180,
-    height: 180,
-    borderRadius: 999,
-    backgroundColor: "#f6f1e6",
-    opacity: 0.12,
-  },
-  heroCard: {
-    backgroundColor: "#f6f1e6",
-    borderRadius: 24,
-    padding: 22,
-    gap: 12,
-  },
-  eyebrow: {
-    color: "#846b2c",
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 1.2,
-    textTransform: "uppercase",
-  },
-  title: {
-    color: "#123c33",
-    fontSize: 34,
-    fontWeight: "800",
-  },
-  subtitle: {
-    color: "#2c4c44",
-    fontSize: 16,
-    lineHeight: 23,
-  },
-  badgeRow: {
-    flexDirection: "row",
-    gap: 12,
-    flexWrap: "wrap",
-  },
-  badge: {
-    minWidth: 140,
-    padding: 12,
-    borderRadius: 16,
-    backgroundColor: "#efe6cf",
-    gap: 4,
-  },
-  badgeLabel: {
-    color: "#6f6341",
-    fontSize: 12,
-    fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-  },
-  badgeValue: {
-    color: "#123c33",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  panel: {
-    backgroundColor: "rgba(246, 241, 230, 0.95)",
-    borderRadius: 20,
-    padding: 18,
-    gap: 8,
-  },
-  panelLabel: {
-    color: "#6f6341",
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 1,
-    textTransform: "uppercase",
-  },
-  panelValue: {
-    color: "#173f36",
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  statusRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  button: {
-    marginTop: "auto",
-    backgroundColor: "#d7c184",
-    borderRadius: 18,
-    paddingVertical: 16,
-    alignItems: "center",
-  },
-  buttonText: {
-    color: "#123c33",
-    fontSize: 16,
-    fontWeight: "800",
-  },
-  success: {
-    color: "#2f6f4f",
-  },
-  error: {
-    color: "#a34f39",
-  },
-  pending: {
-    color: "#846b2c",
-  },
-});
