@@ -13,6 +13,7 @@ import {
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, Profile } from "../types";
+import { isUuid, nullableUuid } from "../utils/ids";
 import { canManageSchool } from "../utils/school";
 
 type ScreenProps = {
@@ -63,15 +64,18 @@ function ClassForm({
   onRefresh: () => void;
   setNotice: (message: string) => void;
 }) {
-  const teachers = data.profiles.filter((person) => person.role === "teacher");
+  const teachers = data.profiles.filter(
+    (person) => person.role === "teacher" && isUuid(person.id),
+  );
   const activeYear =
-    data.academicYears.find((year) => year.is_active) ?? data.academicYears[0];
+    data.academicYears.find((year) => year.is_active && isUuid(year.id)) ??
+    data.academicYears.find((year) => isUuid(year.id));
   const teacherChoices = teachers.map((teacher) => ({
     label: teacher.full_name,
     value: teacher.id,
     detail: "Teacher",
   }));
-  const yearChoices = data.academicYears.map((year) => ({
+  const yearChoices = data.academicYears.filter((year) => isUuid(year.id)).map((year) => ({
     label: year.name,
     value: year.id,
     detail: year.is_active ? "Active year" : "Academic year",
@@ -91,8 +95,8 @@ function ClassForm({
       name: name.trim(),
       capacity: Number.parseInt(capacity, 10) || 30,
       description: description.trim() || null,
-      teacher_id: teacherId || null,
-      academic_year_id: academicYearId || null,
+      teacher_id: nullableUuid(teacherId),
+      academic_year_id: nullableUuid(academicYearId),
     });
 
     if (error) {

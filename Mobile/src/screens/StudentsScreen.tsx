@@ -13,6 +13,7 @@ import {
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, Profile, StudentGender } from "../types";
+import { isUuid, nullableUuid } from "../utils/ids";
 import { canManageSchool } from "../utils/school";
 
 type ScreenProps = {
@@ -67,8 +68,10 @@ function StudentForm({
   onRefresh: () => void;
   setNotice: (message: string) => void;
 }) {
-  const parents = data.profiles.filter((person) => person.role === "parent");
-  const classChoices = data.classes.map((classRow) => ({
+  const parents = data.profiles.filter(
+    (person) => person.role === "parent" && isUuid(person.id),
+  );
+  const classChoices = data.classes.filter((classRow) => isUuid(classRow.id)).map((classRow) => ({
     label: classRow.name,
     value: classRow.id,
     detail: `${classRow.current_students ?? 0}/${classRow.capacity ?? 0} students`,
@@ -86,7 +89,8 @@ function StudentForm({
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const canSubmit = firstName.trim().length > 1 && lastName.trim().length > 1 && parentId;
+  const canSubmit =
+    firstName.trim().length > 1 && lastName.trim().length > 1 && isUuid(parentId);
 
   const handleSubmit = async () => {
     setIsSubmitting(true);
@@ -97,7 +101,7 @@ function StudentForm({
       last_name: lastName.trim(),
       gender,
       parent_id: parentId,
-      class_id: classId || null,
+      class_id: nullableUuid(classId),
       notes: notes.trim() || null,
     });
 

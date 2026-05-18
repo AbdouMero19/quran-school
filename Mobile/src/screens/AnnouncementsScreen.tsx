@@ -14,6 +14,7 @@ import { audiences } from "../constants/school";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, Audience, Profile } from "../types";
+import { isUuid, nullableUuid } from "../utils/ids";
 import { isStaff, titleCase } from "../utils/school";
 
 type ScreenProps = {
@@ -80,7 +81,7 @@ function AnnouncementForm({
   profile: Profile;
   setNotice: (message: string) => void;
 }) {
-  const classChoices = data.classes.map((classRow) => ({
+  const classChoices = data.classes.filter((classRow) => isUuid(classRow.id)).map((classRow) => ({
     label: classRow.name,
     value: classRow.id,
   }));
@@ -99,7 +100,8 @@ function AnnouncementForm({
       content: content.trim(),
       author_id: profile.id,
       target_audience: audience,
-      target_class_id: audience === "specific_class" ? classId || null : null,
+      target_class_id:
+        audience === "specific_class" ? nullableUuid(classId) : null,
       is_published: true,
     });
 
@@ -137,7 +139,12 @@ function AnnouncementForm({
         />
       ) : null}
       <PrimaryButton
-        disabled={title.trim().length < 2 || content.trim().length < 2 || isSubmitting}
+        disabled={
+          title.trim().length < 2 ||
+          content.trim().length < 2 ||
+          (audience === "specific_class" && !isUuid(classId)) ||
+          isSubmitting
+        }
         label={isSubmitting ? "Publishing..." : "Publish"}
         onPress={handleSubmit}
       />

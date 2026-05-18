@@ -14,6 +14,7 @@ import { gradeTypes } from "../constants/school";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, GradeType, Profile } from "../types";
+import { isUuid } from "../utils/ids";
 import { className, isStaff, studentName, titleCase } from "../utils/school";
 
 type ScreenProps = {
@@ -80,13 +81,15 @@ function GradeForm({
   profile: Profile;
   setNotice: (message: string) => void;
 }) {
-  const eligibleStudents = data.students.filter((student) => student.class_id);
+  const eligibleStudents = data.students.filter(
+    (student) => isUuid(student.id) && isUuid(student.class_id),
+  );
   const studentChoices = eligibleStudents.map((student) => ({
     label: studentName(student),
     value: student.id,
     detail: className(data, student.class_id),
   }));
-  const moduleChoices = data.modules.map((moduleRow) => ({
+  const moduleChoices = data.modules.filter((moduleRow) => isUuid(moduleRow.id)).map((moduleRow) => ({
     label: moduleRow.name,
     value: moduleRow.id,
     detail: moduleRow.code,
@@ -102,8 +105,8 @@ function GradeForm({
   const selectedStudent = data.students.find((student) => student.id === studentId);
 
   const handleSubmit = async () => {
-    if (!selectedStudent?.class_id) {
-      setNotice("Select a student assigned to a class.");
+    if (!selectedStudent?.class_id || !isUuid(selectedStudent.class_id)) {
+      setNotice("Select a real student assigned to a real class.");
       return;
     }
 
