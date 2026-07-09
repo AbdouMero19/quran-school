@@ -9,6 +9,7 @@ import type {
   Grade,
   Module,
   Profile,
+  StudentAbsence,
   Student,
 } from "../types";
 import { canManageSchool } from "../utils/school";
@@ -60,6 +61,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     students,
     grades,
     schedules,
+    absences,
     announcements,
   ] = await Promise.all([
     readRows<AcademicYear>(
@@ -107,6 +109,12 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
         .eq("is_active", true)
         .order("start_time"),
     ),
+    readRows<StudentAbsence>(
+      supabase
+        .from("student_absences")
+        .select("id, student_id, class_id, teacher_id, absence_date, notes, created_at")
+        .order("absence_date", { ascending: false }),
+    ),
     readRows<Announcement>(
       supabase
         .from("announcements")
@@ -125,6 +133,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     students,
     grades,
     schedules,
+    absences,
     announcements,
   };
 

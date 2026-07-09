@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
+import { useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 
+import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
-import type { AppData, ClassRow, Grade, Module, Student } from "../types";
+import type { AppData, ClassRow, Grade, Module, Profile, Student, StudentAbsence } from "../types";
+import { Field, PrimaryButton } from "./ui";
 import {
   academicYearName,
   className,
@@ -93,21 +96,123 @@ function GradeHistoryItem({ data, grade }: { data: AppData; grade: Grade }) {
   );
 }
 
+function todayIsoDate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function AbsenceHistoryItem({
+  absence,
+  data,
+}: {
+  absence: StudentAbsence;
+  data: AppData;
+}) {
+  return (
+    <View style={styles.detailListItem}>
+      <View style={styles.itemHeader}>
+        <Text style={styles.itemTitle}>{formatDate(absence.absence_date)}</Text>
+        <Text style={styles.badgeText}>Absent</Text>
+      </View>
+      <Text style={styles.itemMeta}>Class: {className(data, absence.class_id)}</Text>
+      <Text style={styles.itemMeta}>Marked by: {profileName(data, absence.teacher_id)}</Text>
+      {absence.notes ? <Text style={styles.itemBody}>{absence.notes}</Text> : null}
+    </View>
+  );
+}
+
+function AbsenceForm({
+  onCreated,
+  setNotice,
+  student,
+  teacherId,
+}: {
+  onCreated: () => void;
+  setNotice: (message: string) => void;
+  student: Student;
+  teacherId: string;
+}) {
+  const [absenceDate, setAbsenceDate] = useState(todayIsoDate());
+  const [notes, setNotes] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!student.class_id) {
+      setNotice("This student needs a class before attendance can be tracked.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setNotice("");
+
+    const { error } = await supabase.from("student_absences").insert({
+      student_id: student.id,
+      class_id: student.class_id,
+      teacher_id: teacherId,
+      absence_date: absenceDate.trim() || todayIsoDate(),
+      notes: notes.trim() || null,
+    });
+
+    if (error) {
+      setNotice(error.message);
+    } else {
+      setNotes("");
+      setNotice("Absence recorded.");
+      onCreated();
+    }
+
+    setIsSubmitting(false);
+  };
+
+  return (
+    <View style={styles.formBox}>
+      <Field
+        label="Absence date"
+        onChangeText={setAbsenceDate}
+        placeholder="YYYY-MM-DD"
+        value={absenceDate}
+      />
+      <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
+      <PrimaryButton
+        disabled={isSubmitting || absenceDate.trim().length < 8}
+        label={isSubmitting ? "Saving..." : "Mark absent"}
+        onPress={handleSubmit}
+      />
+    </View>
+  );
+}
+
 export function StudentDetailModal({
   data,
+  onRefresh,
   onClose,
+  profile,
+  setNotice,
   student,
 }: {
   data: AppData;
+  onRefresh: () => void;
   onClose: () => void;
+  profile: Profile;
+  setNotice: (message: string) => void;
   student: Student | null;
 }) {
   const parent = student
     ? data.profiles.find((person) => person.id === student.parent_id)
     : null;
+  const classRow = student
+    ? data.classes.find((item) => item.id === student.class_id)
+    : null;
   const grades = student
     ? data.grades.filter((grade) => grade.student_id === student.id)
     : [];
+  const absences = student
+    ? data.absences.filter((absence) => absence.student_id === student.id)
+    : [];
+  const canMarkAbsent =
+    Boolean(student?.class_id) &&
+    (profile.role === "director" ||
+      profile.role === "admin" ||
+      (profile.role === "teacher" && classRow?.teacher_id === profile.id));
 
   return (
     <DetailModal
@@ -142,6 +247,27 @@ export function StudentDetailModal({
             ) : (
               grades.map((grade) => (
                 <GradeHistoryItem data={data} grade={grade} key={grade.id} />
+              ))
+            )}
+          </DetailSection>
+
+          {canMarkAbsent ? (
+            <DetailSection title="Attendance">
+              <AbsenceForm
+                onCreated={onRefresh}
+                setNotice={setNotice}
+                student={student}
+                teacherId={profile.id}
+              />
+            </DetailSection>
+          ) : null}
+
+          <DetailSection title="Attendance history">
+            {absences.length === 0 ? (
+              <Text style={styles.emptyText}>No absences recorded.</Text>
+            ) : (
+              absences.map((absence) => (
+                <AbsenceHistoryItem absence={absence} data={data} key={absence.id} />
               ))
             )}
           </DetailSection>

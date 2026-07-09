@@ -8,6 +8,7 @@ export const emptyData: AppData = {
   students: [],
   grades: [],
   schedules: [],
+  absences: [],
   announcements: [],
 };
 

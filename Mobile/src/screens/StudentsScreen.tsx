@@ -36,7 +36,10 @@ export function StudentsScreen({ data, onRefresh, profile, setNotice }: ScreenPr
     <View style={styles.stack}>
       <StudentDetailModal
         data={data}
+        onRefresh={onRefresh}
         onClose={() => setSelectedStudent(null)}
+        profile={profile}
+        setNotice={setNotice}
         student={selectedStudent}
       />
       <Section

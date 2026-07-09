@@ -91,6 +91,16 @@ export type ClassSchedule = {
   is_active: boolean | null;
 };
 
+export type StudentAbsence = {
+  id: string;
+  student_id: string;
+  class_id: string;
+  teacher_id: string;
+  absence_date: string;
+  notes: string | null;
+  created_at: string | null;
+};
+
 export type Announcement = {
   id: string;
   title: string;
@@ -110,6 +120,7 @@ export type AppData = {
   students: Student[];
   grades: Grade[];
   schedules: ClassSchedule[];
+  absences: StudentAbsence[];
   announcements: Announcement[];
 };
 

@@ -214,6 +214,26 @@ export function createDemoData(currentProfile: Profile): AppData {
         is_active: true,
       },
     ],
+    absences: [
+      {
+        id: "demo-absence-1",
+        student_id: studentAmina,
+        class_id: beginnerClass,
+        teacher_id: teacherOne,
+        absence_date: "2026-05-04",
+        notes: "Parent notified after class.",
+        created_at: "2026-05-04T10:40:00Z",
+      },
+      {
+        id: "demo-absence-2",
+        student_id: studentMeriem,
+        class_id: intermediateClass,
+        teacher_id: demoTeacherTwo,
+        absence_date: "2026-04-26",
+        notes: null,
+        created_at: "2026-04-26T12:20:00Z",
+      },
+    ],
     announcements: [
       {
         id: "demo-announcement-1",
