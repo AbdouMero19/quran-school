@@ -1,4 +1,4 @@
-import type { AppData, Audience, GradeType, UserRole } from "../types";
+import type { AppData, Audience, DayOfWeek, GradeType, UserRole } from "../types";
 
 export const emptyData: AppData = {
   profiles: [],
@@ -7,6 +7,7 @@ export const emptyData: AppData = {
   classes: [],
   students: [],
   grades: [],
+  schedules: [],
   announcements: [],
 };
 
@@ -18,6 +19,16 @@ export const gradeTypes: GradeType[] = [
 ];
 
 export const audiences: Audience[] = ["all", "parents", "teachers", "specific_class"];
+
+export const daysOfWeek: DayOfWeek[] = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+];
 
 export const roleLabels: Record<UserRole, string> = {
   director: "Director",

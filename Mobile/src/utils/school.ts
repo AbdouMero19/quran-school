@@ -6,6 +6,14 @@ export const isStaff = (role: UserRole) =>
 export const canManageSchool = (role: UserRole) =>
   role === "director" || role === "admin";
 
+export const canCreateRole = (actorRole: UserRole, targetRole: UserRole) => {
+  if (actorRole === "director") {
+    return targetRole === "admin" || targetRole === "teacher" || targetRole === "parent";
+  }
+
+  return actorRole === "admin" && targetRole === "parent";
+};
+
 export const formatDate = (value: string | null) => {
   if (!value) {
     return "No date";

@@ -72,7 +72,7 @@ function GradeHistoryItem({ data, grade }: { data: AppData; grade: Grade }) {
   const moduleRow = data.modules.find((item) => item.id === grade.module_id);
   const student = data.students.find((item) => item.id === grade.student_id);
   const maxScore = grade.max_score ? ` / ${grade.max_score}` : "";
-  const title = moduleRow?.name ?? (student ? studentName(student) : "Grade");
+  const title = moduleRow?.name ?? className(data, grade.class_id);
 
   return (
     <View style={styles.detailListItem}>

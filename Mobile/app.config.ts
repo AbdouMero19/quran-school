@@ -7,6 +7,7 @@ const rawSupabaseUrl =
 const supabaseUrl = rawSupabaseUrl
   .replace(/\/rest\/v1\/?$/, "")
   .replace(/\/$/, "");
+const webApiUrl = (process.env.EXPO_PUBLIC_WEB_API_URL ?? "").replace(/\/$/, "");
 
 const config: ExpoConfig = {
   name: "Quran School",
@@ -39,6 +40,7 @@ const config: ExpoConfig = {
     projectRef,
     supabaseUrl,
     supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "",
+    webApiUrl,
   },
 };
 

@@ -4,6 +4,7 @@ import type {
   AcademicYear,
   Announcement,
   AppData,
+  ClassSchedule,
   ClassRow,
   Grade,
   Module,
@@ -58,6 +59,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     classes,
     students,
     grades,
+    schedules,
     announcements,
   ] = await Promise.all([
     readRows<AcademicYear>(
@@ -96,6 +98,15 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
         )
         .order("evaluation_date", { ascending: false }),
     ),
+    readRows<ClassSchedule>(
+      supabase
+        .from("class_schedules")
+        .select(
+          "id, class_id, day_of_week, start_time, end_time, location, notes, is_active",
+        )
+        .eq("is_active", true)
+        .order("start_time"),
+    ),
     readRows<Announcement>(
       supabase
         .from("announcements")
@@ -113,6 +124,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     classes,
     students,
     grades,
+    schedules,
     announcements,
   };
 

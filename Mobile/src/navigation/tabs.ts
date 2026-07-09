@@ -9,6 +9,7 @@ export function getTabs(role: UserRole): TabItem[] {
   if (role === "parent") {
     return [
       { key: "children", label: "Children" },
+      { key: "schedule", label: "Schedule" },
       { key: "grades", label: "Grades" },
       { key: "announcements", label: "News" },
     ];
@@ -18,6 +19,7 @@ export function getTabs(role: UserRole): TabItem[] {
     return [
       { key: "overview", label: "Home" },
       { key: "students", label: "Students" },
+      { key: "schedule", label: "Schedule" },
       { key: "grades", label: "Grades" },
       { key: "announcements", label: "News" },
     ];
@@ -25,9 +27,10 @@ export function getTabs(role: UserRole): TabItem[] {
 
   return [
     { key: "overview", label: "Home" },
+    { key: "users", label: "Users" },
     { key: "students", label: "Students" },
     { key: "classes", label: "Classes" },
-    { key: "modules", label: "Modules" },
+    { key: "schedule", label: "Schedule" },
     { key: "grades", label: "Grades" },
     { key: "announcements", label: "News" },
   ];

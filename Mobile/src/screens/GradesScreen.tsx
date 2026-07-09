@@ -89,13 +89,7 @@ function GradeForm({
     value: student.id,
     detail: className(data, student.class_id),
   }));
-  const moduleChoices = data.modules.filter((moduleRow) => isUuid(moduleRow.id)).map((moduleRow) => ({
-    label: moduleRow.name,
-    value: moduleRow.id,
-    detail: moduleRow.code,
-  }));
   const [studentId, setStudentId] = useState(studentChoices[0]?.value ?? "");
-  const [moduleId, setModuleId] = useState(moduleChoices[0]?.value ?? "");
   const [gradeType, setGradeType] = useState<GradeType>("participation");
   const [score, setScore] = useState("");
   const [maxScore, setMaxScore] = useState("");
@@ -116,7 +110,7 @@ function GradeForm({
     const { error } = await supabase.from("grades").insert({
       student_id: selectedStudent.id,
       class_id: selectedStudent.class_id,
-      module_id: moduleId,
+      module_id: null,
       teacher_id: profile.id,
       grade_type: gradeType,
       score: score.trim(),
@@ -146,13 +140,6 @@ function GradeForm({
         value={studentId}
       />
       <ChoiceRow
-        choices={moduleChoices}
-        emptyText="No modules available."
-        label="Module"
-        onChange={setModuleId}
-        value={moduleId}
-      />
-      <ChoiceRow
         choices={gradeTypes.map((type) => ({
           label: titleCase(type),
           value: type,
@@ -175,7 +162,7 @@ function GradeForm({
       />
       <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
       <PrimaryButton
-        disabled={!studentId || !moduleId || score.trim().length < 1 || isSubmitting}
+        disabled={!studentId || score.trim().length < 1 || isSubmitting}
         label={isSubmitting ? "Saving..." : "Save grade"}
         onPress={handleSubmit}
       />

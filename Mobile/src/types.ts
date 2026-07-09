@@ -3,13 +3,22 @@ export type StudentStatus = "active" | "inactive" | "graduated" | "withdrawn";
 export type StudentGender = "male" | "female";
 export type GradeType = "quiz" | "exam" | "participation" | "assignment";
 export type Audience = "all" | "parents" | "teachers" | "specific_class";
+export type DayOfWeek =
+  | "monday"
+  | "tuesday"
+  | "wednesday"
+  | "thursday"
+  | "friday"
+  | "saturday"
+  | "sunday";
 
 export type TabKey =
   | "overview"
+  | "users"
   | "students"
   | "children"
   | "classes"
-  | "modules"
+  | "schedule"
   | "grades"
   | "announcements";
 
@@ -62,13 +71,24 @@ export type Grade = {
   id: string;
   student_id: string;
   class_id: string;
-  module_id: string;
+  module_id: string | null;
   teacher_id: string;
   grade_type: GradeType;
   score: string;
   max_score: number | null;
   evaluation_date: string | null;
   notes: string | null;
+};
+
+export type ClassSchedule = {
+  id: string;
+  class_id: string;
+  day_of_week: DayOfWeek;
+  start_time: string;
+  end_time: string;
+  location: string | null;
+  notes: string | null;
+  is_active: boolean | null;
 };
 
 export type Announcement = {
@@ -89,6 +109,7 @@ export type AppData = {
   classes: ClassRow[];
   students: Student[];
   grades: Grade[];
+  schedules: ClassSchedule[];
   announcements: Announcement[];
 };
 

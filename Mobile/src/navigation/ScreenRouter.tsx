@@ -1,9 +1,10 @@
 import { AnnouncementsScreen } from "../screens/AnnouncementsScreen";
 import { ClassesScreen } from "../screens/ClassesScreen";
 import { GradesScreen } from "../screens/GradesScreen";
-import { ModulesScreen } from "../screens/ModulesScreen";
 import { OverviewScreen } from "../screens/OverviewScreen";
+import { ScheduleScreen } from "../screens/ScheduleScreen";
 import { StudentsScreen } from "../screens/StudentsScreen";
+import { UsersScreen } from "../screens/UsersScreen";
 import type { AppData, Profile, TabKey } from "../types";
 import { CenteredState } from "../components/ui";
 
@@ -24,7 +25,7 @@ export function ScreenRouter({
   profile,
   setNotice,
 }: ScreenRouterProps) {
-  if (isLoading && data.modules.length === 0 && data.classes.length === 0) {
+  if (isLoading && data.classes.length === 0 && data.students.length === 0) {
     return <CenteredState title="Loading data" body="Fetching your school records." />;
   }
 
@@ -35,6 +36,17 @@ export function ScreenRouter({
   if (activeTab === "students" || activeTab === "children") {
     return (
       <StudentsScreen
+        data={data}
+        onRefresh={onRefresh}
+        profile={profile}
+        setNotice={setNotice}
+      />
+    );
+  }
+
+  if (activeTab === "users") {
+    return (
+      <UsersScreen
         data={data}
         onRefresh={onRefresh}
         profile={profile}
@@ -54,9 +66,9 @@ export function ScreenRouter({
     );
   }
 
-  if (activeTab === "modules") {
+  if (activeTab === "schedule") {
     return (
-      <ModulesScreen
+      <ScheduleScreen
         data={data}
         onRefresh={onRefresh}
         profile={profile}

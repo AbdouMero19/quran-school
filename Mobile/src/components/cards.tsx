@@ -108,6 +108,7 @@ export function ModuleCard({
 export function GradeCard({ data, grade }: { data: AppData; grade: Grade }) {
   const student = data.students.find((item) => item.id === grade.student_id);
   const moduleRow = data.modules.find((item) => item.id === grade.module_id);
+  const contextLabel = moduleRow?.name ?? className(data, grade.class_id);
 
   return (
     <View style={styles.itemCard}>
@@ -116,10 +117,10 @@ export function GradeCard({ data, grade }: { data: AppData; grade: Grade }) {
         <Text style={styles.scoreText}>{grade.score}</Text>
       </View>
       <Text style={styles.itemMeta}>
-        {moduleRow?.name ?? "Module"} · {titleCase(grade.grade_type)}
+        {contextLabel} - {titleCase(grade.grade_type)}
       </Text>
       <Text style={styles.itemMeta}>
-        {className(data, grade.class_id)} · {formatDate(grade.evaluation_date)}
+        {className(data, grade.class_id)} - {formatDate(grade.evaluation_date)}
       </Text>
       {grade.notes ? <Text style={styles.itemBody}>{grade.notes}</Text> : null}
     </View>

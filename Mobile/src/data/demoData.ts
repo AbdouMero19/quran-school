@@ -182,6 +182,38 @@ export function createDemoData(currentProfile: Profile): AppData {
         notes: "Memorized the hadith and explained the meaning well.",
       },
     ],
+    schedules: [
+      {
+        id: "demo-schedule-1",
+        class_id: beginnerClass,
+        day_of_week: "saturday",
+        start_time: "09:00",
+        end_time: "10:30",
+        location: "Room 1",
+        notes: "Revision and new memorization.",
+        is_active: true,
+      },
+      {
+        id: "demo-schedule-2",
+        class_id: beginnerClass,
+        day_of_week: "tuesday",
+        start_time: "17:00",
+        end_time: "18:00",
+        location: "Room 1",
+        notes: null,
+        is_active: true,
+      },
+      {
+        id: "demo-schedule-3",
+        class_id: intermediateClass,
+        day_of_week: "sunday",
+        start_time: "10:45",
+        end_time: "12:15",
+        location: "Room 2",
+        notes: "Tajweed practice included.",
+        is_active: true,
+      },
+    ],
     announcements: [
       {
         id: "demo-announcement-1",

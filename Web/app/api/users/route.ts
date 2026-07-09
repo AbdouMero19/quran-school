@@ -23,16 +23,38 @@ type CreateUserBody = {
 
 const validRoles: UserRole[] = ["director", "admin", "teacher", "parent"];
 
+const corsHeaders = {
+  "Access-Control-Allow-Headers": "authorization, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Origin": "*",
+};
+
+const json = (body: unknown, init?: ResponseInit) =>
+  NextResponse.json(body, {
+    ...init,
+    headers: {
+      ...corsHeaders,
+      ...init?.headers,
+    },
+  });
+
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    headers: corsHeaders,
+    status: 204,
+  });
+}
+
 export async function POST(request: NextRequest) {
   if (!supabaseUrl || !anonKey) {
-    return NextResponse.json(
+    return json(
       { error: "Missing Supabase public configuration." },
       { status: 500 },
     );
   }
 
   if (!serviceRoleKey) {
-    return NextResponse.json(
+    return json(
       {
         error:
           "User creation needs SUPABASE_SERVICE_ROLE_KEY in Web/.env.local because Supabase Auth admin APIs are server-only.",
@@ -45,7 +67,7 @@ export async function POST(request: NextRequest) {
   const accessToken = authHeader?.replace(/^Bearer\s+/i, "");
 
   if (!accessToken) {
-    return NextResponse.json({ error: "Missing access token." }, { status: 401 });
+    return json({ error: "Missing access token." }, { status: 401 });
   }
 
   const userClient = createClient(supabaseUrl, anonKey, {
@@ -63,7 +85,7 @@ export async function POST(request: NextRequest) {
   } = await userClient.auth.getUser(accessToken);
 
   if (authError || !user) {
-    return NextResponse.json({ error: "Invalid session." }, { status: 401 });
+    return json({ error: "Invalid session." }, { status: 401 });
   }
 
   const { data: actorProfile, error: profileError } = await userClient
@@ -73,7 +95,7 @@ export async function POST(request: NextRequest) {
     .maybeSingle();
 
   if (profileError || !actorProfile) {
-    return NextResponse.json(
+    return json(
       { error: profileError?.message ?? "No profile found for current user." },
       { status: 403 },
     );
@@ -87,14 +109,14 @@ export async function POST(request: NextRequest) {
   const phoneNumber = body.phoneNumber?.trim() || null;
 
   if (!email || !fullName || !password || !role || !validRoles.includes(role)) {
-    return NextResponse.json(
+    return json(
       { error: "Email, full name, password, and role are required." },
       { status: 400 },
     );
   }
 
   if (password.length < 6) {
-    return NextResponse.json(
+    return json(
       { error: "Password must be at least 6 characters." },
       { status: 400 },
     );
@@ -102,7 +124,7 @@ export async function POST(request: NextRequest) {
 
   const actorRole = actorProfile.role as UserRole;
   if (!canCreateRole(actorRole, role)) {
-    return NextResponse.json(
+    return json(
       { error: "You are not allowed to create this user role." },
       { status: 403 },
     );
@@ -124,7 +146,7 @@ export async function POST(request: NextRequest) {
     });
 
   if (createError || !created.user) {
-    return NextResponse.json(
+    return json(
       { error: createError?.message ?? "Could not create auth user." },
       { status: 400 },
     );
@@ -145,13 +167,13 @@ export async function POST(request: NextRequest) {
 
   if (profileUpsertError) {
     await adminClient.auth.admin.deleteUser(created.user.id);
-    return NextResponse.json(
+    return json(
       { error: profileUpsertError.message },
       { status: 400 },
     );
   }
 
-  return NextResponse.json({
+  return json({
     user: {
       id: created.user.id,
       email,
