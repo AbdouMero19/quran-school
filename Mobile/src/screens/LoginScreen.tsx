@@ -17,9 +17,14 @@ export function LoginScreen({ notice }: { notice: string }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  const canSubmit = email.trim().length > 3 && password.length >= 6;
+  const canSubmit = email.trim().length > 3 && password.length > 0;
 
   const handleLogin = async () => {
+    if (!canSubmit) {
+      setErrorMessage("Enter a valid email and password.");
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMessage("");
 
@@ -43,7 +48,7 @@ export function LoginScreen({ notice }: { notice: string }) {
     >
       <ScrollView
         contentContainerStyle={styles.loginScrollContent}
-        keyboardShouldPersistTaps="handled"
+        keyboardShouldPersistTaps="always"
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.loginPanel}>
@@ -73,7 +78,7 @@ export function LoginScreen({ notice }: { notice: string }) {
           />
 
           <PrimaryButton
-            disabled={!canSubmit || isSubmitting}
+            disabled={isSubmitting}
             label={isSubmitting ? "Signing in..." : "Sign in"}
             onPress={handleLogin}
           />

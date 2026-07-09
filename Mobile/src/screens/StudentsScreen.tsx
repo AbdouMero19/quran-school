@@ -2,6 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { StudentCard } from "../components/cards";
+import { StudentDetailModal } from "../components/detailModals";
 import {
   ChoiceRow,
   EmptyState,
@@ -12,7 +13,7 @@ import {
 } from "../components/ui";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
-import type { AppData, Profile, StudentGender } from "../types";
+import type { AppData, Profile, Student, StudentGender } from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
 import { canManageSchool } from "../utils/school";
 
@@ -25,6 +26,7 @@ type ScreenProps = {
 
 export function StudentsScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
+  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const visibleStudents =
     profile.role === "parent"
       ? data.students.filter((student) => student.parent_id === profile.id)
@@ -32,6 +34,11 @@ export function StudentsScreen({ data, onRefresh, profile, setNotice }: ScreenPr
 
   return (
     <View style={styles.stack}>
+      <StudentDetailModal
+        data={data}
+        onClose={() => setSelectedStudent(null)}
+        student={selectedStudent}
+      />
       <Section
         title={profile.role === "parent" ? "My children" : "Students"}
         action={
@@ -51,7 +58,12 @@ export function StudentsScreen({ data, onRefresh, profile, setNotice }: ScreenPr
           <EmptyState text="No students found." />
         ) : (
           visibleStudents.map((student) => (
-            <StudentCard key={student.id} data={data} student={student} />
+            <StudentCard
+              key={student.id}
+              data={data}
+              onPress={() => setSelectedStudent(student)}
+              student={student}
+            />
           ))
         )}
       </Section>

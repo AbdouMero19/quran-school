@@ -1,7 +1,7 @@
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { styles } from "../theme/styles";
-import type { Announcement, AppData, ClassRow, Grade, Student } from "../types";
+import type { Announcement, AppData, ClassRow, Grade, Module, Student } from "../types";
 import {
   academicYearName,
   className,
@@ -11,9 +11,25 @@ import {
   titleCase,
 } from "../utils/school";
 
-export function StudentCard({ data, student }: { data: AppData; student: Student }) {
+export function StudentCard({
+  data,
+  onPress,
+  student,
+}: {
+  data: AppData;
+  onPress?: () => void;
+  student: Student;
+}) {
   return (
-    <View style={styles.itemCard}>
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.itemCard,
+        onPress && styles.itemCardInteractive,
+        pressed && styles.itemCardPressed,
+      ]}
+    >
       <View style={styles.itemHeader}>
         <Text style={styles.itemTitle}>{studentName(student)}</Text>
         <Text style={styles.badgeText}>{titleCase(student.status ?? "active")}</Text>
@@ -21,13 +37,29 @@ export function StudentCard({ data, student }: { data: AppData; student: Student
       <Text style={styles.itemMeta}>Class: {className(data, student.class_id)}</Text>
       <Text style={styles.itemMeta}>Parent: {profileName(data, student.parent_id)}</Text>
       {student.notes ? <Text style={styles.itemBody}>{student.notes}</Text> : null}
-    </View>
+    </Pressable>
   );
 }
 
-export function ClassCard({ classRow, data }: { classRow: ClassRow; data: AppData }) {
+export function ClassCard({
+  classRow,
+  data,
+  onPress,
+}: {
+  classRow: ClassRow;
+  data: AppData;
+  onPress?: () => void;
+}) {
   return (
-    <View style={styles.itemCard}>
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.itemCard,
+        onPress && styles.itemCardInteractive,
+        pressed && styles.itemCardPressed,
+      ]}
+    >
       <View style={styles.itemHeader}>
         <Text style={styles.itemTitle}>{classRow.name}</Text>
         <Text style={styles.badgeText}>
@@ -41,7 +73,35 @@ export function ClassCard({ classRow, data }: { classRow: ClassRow; data: AppDat
       {classRow.description ? (
         <Text style={styles.itemBody}>{classRow.description}</Text>
       ) : null}
-    </View>
+    </Pressable>
+  );
+}
+
+export function ModuleCard({
+  moduleRow,
+  onPress,
+}: {
+  moduleRow: Module;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.itemCard,
+        onPress && styles.itemCardInteractive,
+        pressed && styles.itemCardPressed,
+      ]}
+    >
+      <View style={styles.itemHeader}>
+        <Text style={styles.itemTitle}>{moduleRow.name}</Text>
+        <Text style={styles.badgeText}>{moduleRow.code}</Text>
+      </View>
+      {moduleRow.description ? (
+        <Text style={styles.itemMeta}>{moduleRow.description}</Text>
+      ) : null}
+    </Pressable>
   );
 }
 

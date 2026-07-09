@@ -1,16 +1,12 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
-import {
-  EmptyState,
-  Field,
-  PrimaryButton,
-  Section,
-  SmallButton,
-} from "../components/ui";
+import { ModuleCard } from "../components/cards";
+import { ModuleDetailModal } from "../components/detailModals";
+import { EmptyState, Field, PrimaryButton, Section, SmallButton } from "../components/ui";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
-import type { AppData, Profile } from "../types";
+import type { AppData, Module, Profile } from "../types";
 import { canManageSchool } from "../utils/school";
 
 type ScreenProps = {
@@ -22,9 +18,15 @@ type ScreenProps = {
 
 export function ModulesScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
+  const [selectedModule, setSelectedModule] = useState<Module | null>(null);
 
   return (
     <View style={styles.stack}>
+      <ModuleDetailModal
+        data={data}
+        moduleRow={selectedModule}
+        onClose={() => setSelectedModule(null)}
+      />
       <Section
         title="Modules"
         action={
@@ -44,15 +46,11 @@ export function ModulesScreen({ data, onRefresh, profile, setNotice }: ScreenPro
           <EmptyState text="No modules found." />
         ) : (
           data.modules.map((moduleRow) => (
-            <View key={moduleRow.id} style={styles.itemCard}>
-              <View style={styles.itemHeader}>
-                <Text style={styles.itemTitle}>{moduleRow.name}</Text>
-                <Text style={styles.badgeText}>{moduleRow.code}</Text>
-              </View>
-              {moduleRow.description ? (
-                <Text style={styles.itemMeta}>{moduleRow.description}</Text>
-              ) : null}
-            </View>
+            <ModuleCard
+              key={moduleRow.id}
+              moduleRow={moduleRow}
+              onPress={() => setSelectedModule(moduleRow)}
+            />
           ))
         )}
       </Section>

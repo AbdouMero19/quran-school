@@ -2,6 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { ClassCard } from "../components/cards";
+import { ClassDetailModal } from "../components/detailModals";
 import {
   ChoiceRow,
   EmptyState,
@@ -12,7 +13,7 @@ import {
 } from "../components/ui";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
-import type { AppData, Profile } from "../types";
+import type { AppData, ClassRow, Profile } from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
 import { canManageSchool } from "../utils/school";
 
@@ -25,9 +26,15 @@ type ScreenProps = {
 
 export function ClassesScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
+  const [selectedClass, setSelectedClass] = useState<ClassRow | null>(null);
 
   return (
     <View style={styles.stack}>
+      <ClassDetailModal
+        classRow={selectedClass}
+        data={data}
+        onClose={() => setSelectedClass(null)}
+      />
       <Section
         title="Classes"
         action={
@@ -47,7 +54,12 @@ export function ClassesScreen({ data, onRefresh, profile, setNotice }: ScreenPro
           <EmptyState text="No classes found." />
         ) : (
           data.classes.map((classRow) => (
-            <ClassCard key={classRow.id} classRow={classRow} data={data} />
+            <ClassCard
+              key={classRow.id}
+              classRow={classRow}
+              data={data}
+              onPress={() => setSelectedClass(classRow)}
+            />
           ))
         )}
       </Section>
