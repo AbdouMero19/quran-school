@@ -14,7 +14,13 @@ import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, ClassSchedule, DayOfWeek, Profile } from "../types";
 import { isUuid } from "../utils/ids";
-import { canManageSchool, className, profileName, titleCase } from "../utils/school";
+import {
+  canManageSchool,
+  className,
+  isParentOfStudent,
+  profileName,
+  titleCase,
+} from "../utils/school";
 
 type ScreenProps = {
   data: AppData;
@@ -63,7 +69,10 @@ export function ScheduleScreen({ data, onRefresh, profile, setNotice }: ScreenPr
     if (profile.role === "parent") {
       const childClassIds = new Set(
         data.students
-          .filter((student) => student.parent_id === profile.id && student.class_id)
+          .filter(
+            (student) =>
+              isParentOfStudent(data, student, profile.id) && student.class_id,
+          )
           .map((student) => student.class_id),
       );
 

@@ -7,6 +7,7 @@ export const emptyData: SchoolData = {
   modules: [],
   classes: [],
   students: [],
+  studentParents: [],
   grades: [],
   announcements: [],
 };

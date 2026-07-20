@@ -6,6 +6,7 @@ export const emptyData: AppData = {
   modules: [],
   classes: [],
   students: [],
+  studentParents: [],
   grades: [],
   schedules: [],
   absences: [],

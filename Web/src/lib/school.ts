@@ -37,6 +37,19 @@ export const profileName = (data: SchoolData, id: string | null) => {
   return data.profiles.find((profile) => profile.id === id)?.full_name ?? "Profile";
 };
 
+export const studentParentIds = (data: SchoolData, student: Student) => {
+  const linkedParentIds = data.studentParents
+    .filter((link) => link.student_id === student.id)
+    .map((link) => link.parent_id);
+
+  return Array.from(new Set([student.parent_id, ...linkedParentIds].filter(Boolean)));
+};
+
+export const studentParentNames = (data: SchoolData, student: Student) =>
+  studentParentIds(data, student)
+    .map((parentId) => profileName(data, parentId))
+    .join(", ");
+
 export const titleCase = (value: string) =>
   value
     .split("_")

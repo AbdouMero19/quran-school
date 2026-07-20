@@ -59,9 +59,9 @@ create policy "Users can view relevant student absences"
     )
     or exists (
       select 1
-      from public.students
-      where students.id = student_absences.student_id
-        and students.parent_id = auth.uid()
+      from public.student_parents
+      where student_parents.student_id = student_absences.student_id
+        and student_parents.parent_id = auth.uid()
     )
   );
 

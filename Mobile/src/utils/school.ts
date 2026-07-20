@@ -63,3 +63,19 @@ export const profileName = (data: AppData, id: string | null) => {
 
   return data.profiles.find((person) => person.id === id)?.full_name ?? "Profile";
 };
+
+export const studentParentIds = (data: AppData, student: Student) => {
+  const linkedParentIds = data.studentParents
+    .filter((link) => link.student_id === student.id)
+    .map((link) => link.parent_id);
+
+  return Array.from(new Set([student.parent_id, ...linkedParentIds].filter(Boolean)));
+};
+
+export const isParentOfStudent = (data: AppData, student: Student, parentId: string) =>
+  studentParentIds(data, student).includes(parentId);
+
+export const studentParentNames = (data: AppData, student: Student) =>
+  studentParentIds(data, student)
+    .map((parentId) => profileName(data, parentId))
+    .join(", ");

@@ -144,6 +144,32 @@ export function createDemoData(currentProfile: Profile): AppData {
         notes: "Currently revising Surah Al-Mulk.",
       },
     ],
+    studentParents: [
+      {
+        student_id: studentAmina,
+        parent_id: parentOne,
+        relationship: "Primary parent",
+        is_primary: true,
+      },
+      {
+        student_id: studentYacine,
+        parent_id: demoParentTwo,
+        relationship: "Primary parent",
+        is_primary: true,
+      },
+      {
+        student_id: studentMeriem,
+        parent_id: demoParentTwo,
+        relationship: "Primary parent",
+        is_primary: true,
+      },
+      {
+        student_id: studentMeriem,
+        parent_id: parentOne,
+        relationship: "Secondary contact",
+        is_primary: false,
+      },
+    ],
     grades: [
       {
         id: "demo-grade-1",

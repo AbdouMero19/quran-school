@@ -15,7 +15,7 @@ import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, Profile, Student, StudentGender } from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
-import { canManageSchool } from "../utils/school";
+import { canManageSchool, isParentOfStudent } from "../utils/school";
 
 type ScreenProps = {
   data: AppData;
@@ -29,7 +29,7 @@ export function StudentsScreen({ data, onRefresh, profile, setNotice }: ScreenPr
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const visibleStudents =
     profile.role === "parent"
-      ? data.students.filter((student) => student.parent_id === profile.id)
+      ? data.students.filter((student) => isParentOfStudent(data, student, profile.id))
       : data.students;
 
   return (
@@ -100,6 +100,7 @@ function StudentForm({
   const [lastName, setLastName] = useState("");
   const [gender, setGender] = useState<StudentGender>("male");
   const [parentId, setParentId] = useState(parentChoices[0]?.value ?? "");
+  const [secondaryParentId, setSecondaryParentId] = useState("");
   const [classId, setClassId] = useState(classChoices[0]?.value ?? "");
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -111,18 +112,48 @@ function StudentForm({
     setIsSubmitting(true);
     setNotice("");
 
-    const { error } = await supabase.from("students").insert({
+    const { data: createdStudent, error } = await supabase
+      .from("students")
+      .insert({
       first_name: firstName.trim(),
       last_name: lastName.trim(),
       gender,
       parent_id: parentId,
       class_id: nullableUuid(classId),
       notes: notes.trim() || null,
-    });
+      })
+      .select("id")
+      .single();
 
     if (error) {
       setNotice(error.message);
     } else {
+      const links = [
+        {
+          student_id: createdStudent.id,
+          parent_id: parentId,
+          relationship: "Primary parent",
+          is_primary: true,
+        },
+      ];
+
+      if (secondaryParentId && secondaryParentId !== parentId) {
+        links.push({
+          student_id: createdStudent.id,
+          parent_id: secondaryParentId,
+          relationship: "Secondary contact",
+          is_primary: false,
+        });
+      }
+
+      const { error: linkError } = await supabase.from("student_parents").insert(links);
+
+      if (linkError) {
+        setNotice(linkError.message);
+        setIsSubmitting(false);
+        return;
+      }
+
       setFirstName("");
       setLastName("");
       setNotes("");
@@ -152,9 +183,16 @@ function StudentForm({
       <ChoiceRow
         choices={parentChoices}
         emptyText="No parent profiles available."
-        label="Parent"
+        label="Primary parent"
         onChange={setParentId}
         value={parentId}
+      />
+      <ChoiceRow
+        choices={[{ label: "None", value: "" }, ...parentChoices]}
+        emptyText="No parent profiles available."
+        label="Secondary contact"
+        onChange={setSecondaryParentId}
+        value={secondaryParentId}
       />
 
       <ChoiceRow

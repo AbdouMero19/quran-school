@@ -32,7 +32,9 @@ create policy "Users can view relevant announcements"
           and target_class_id in (
           select students.class_id
           from public.students
-          where students.parent_id = auth.uid()
+          join public.student_parents
+            on student_parents.student_id = students.id
+          where student_parents.parent_id = auth.uid()
           )
         )
         or (

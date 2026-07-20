@@ -15,7 +15,13 @@ import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, GradeType, Profile } from "../types";
 import { isUuid } from "../utils/ids";
-import { className, isStaff, studentName, titleCase } from "../utils/school";
+import {
+  className,
+  isParentOfStudent,
+  isStaff,
+  studentName,
+  titleCase,
+} from "../utils/school";
 
 type ScreenProps = {
   data: AppData;
@@ -31,7 +37,8 @@ export function GradesScreen({ data, onRefresh, profile, setNotice }: ScreenProp
       ? data.grades.filter((grade) =>
           data.students.some(
             (student) =>
-              student.id === grade.student_id && student.parent_id === profile.id,
+              student.id === grade.student_id &&
+              isParentOfStudent(data, student, profile.id),
           ),
         )
       : data.grades;

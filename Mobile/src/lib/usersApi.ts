@@ -16,7 +16,7 @@ type CreateUserInput = {
   email: string;
   fullName: string;
   password: string;
-  phoneNumber: string;
+  phoneNumber?: string;
   role: UserRole;
 };
 

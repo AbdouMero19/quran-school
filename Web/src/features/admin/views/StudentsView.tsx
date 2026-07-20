@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from "react";
 
-import { className, profileName, studentName, titleCase } from "@/lib/school";
+import { className, studentName, studentParentNames, titleCase } from "@/lib/school";
 import { supabase } from "@/lib/supabase";
 import type { SchoolData, StudentGender } from "@/lib/types";
 import { DataTable } from "../components/DataTable";
@@ -20,10 +20,10 @@ export function StudentsView({
         <h3 className="section-title">Students</h3>
         <DataTable
           emptyText="No students yet."
-          headers={["Student", "Parent", "Class", "Status"]}
+          headers={["Student", "Parents", "Class", "Status"]}
           rows={data.students.map((student) => [
             studentName(student),
-            profileName(data, student.parent_id),
+            studentParentNames(data, student),
             className(data, student.class_id),
             titleCase(student.status ?? "active"),
           ])}
@@ -58,6 +58,7 @@ function StudentCreateForm({
   const [lastName, setLastName] = useState("");
   const [gender, setGender] = useState<StudentGender>("male");
   const [parentId, setParentId] = useState(parents[0]?.id ?? "");
+  const [secondaryParentId, setSecondaryParentId] = useState("");
   const [classId, setClassId] = useState("");
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -68,18 +69,48 @@ function StudentCreateForm({
     setNotice("");
     setIsSubmitting(true);
 
-    const { error } = await supabase.from("students").insert({
-      first_name: firstName.trim(),
-      last_name: lastName.trim(),
-      gender,
-      parent_id: parentId,
-      class_id: classId || null,
-      notes: notes.trim() || null,
-    });
+    const { data: createdStudent, error } = await supabase
+      .from("students")
+      .insert({
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        gender,
+        parent_id: parentId,
+        class_id: classId || null,
+        notes: notes.trim() || null,
+      })
+      .select("id")
+      .single();
 
     if (error) {
       setError(error.message);
     } else {
+      const links = [
+        {
+          student_id: createdStudent.id,
+          parent_id: parentId,
+          relationship: "Primary parent",
+          is_primary: true,
+        },
+      ];
+
+      if (secondaryParentId && secondaryParentId !== parentId) {
+        links.push({
+          student_id: createdStudent.id,
+          parent_id: secondaryParentId,
+          relationship: "Secondary contact",
+          is_primary: false,
+        });
+      }
+
+      const { error: linkError } = await supabase.from("student_parents").insert(links);
+
+      if (linkError) {
+        setError(linkError.message);
+        setIsSubmitting(false);
+        return;
+      }
+
       setFirstName("");
       setLastName("");
       setNotes("");
@@ -121,13 +152,27 @@ function StudentCreateForm({
         </select>
       </label>
       <label className="field">
-        <span>Parent</span>
+          <span>Primary parent</span>
         <select
           onChange={(event) => setParentId(event.target.value)}
           required
           value={parentId}
         >
           <option value="">Select parent</option>
+          {parents.map((parent) => (
+            <option key={parent.id} value={parent.id}>
+              {parent.full_name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Secondary contact</span>
+        <select
+          onChange={(event) => setSecondaryParentId(event.target.value)}
+          value={secondaryParentId}
+        >
+          <option value="">None</option>
           {parents.map((parent) => (
             <option key={parent.id} value={parent.id}>
               {parent.full_name}

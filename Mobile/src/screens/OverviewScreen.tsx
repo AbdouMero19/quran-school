@@ -4,11 +4,12 @@ import { AnnouncementCard, GradeCard } from "../components/cards";
 import { EmptyState, MetricCard, Section } from "../components/ui";
 import { styles } from "../theme/styles";
 import type { AppData, Profile } from "../types";
+import { isParentOfStudent } from "../utils/school";
 
 export function OverviewScreen({ data, profile }: { data: AppData; profile: Profile }) {
   const visibleStudents =
     profile.role === "parent"
-      ? data.students.filter((student) => student.parent_id === profile.id)
+      ? data.students.filter((student) => isParentOfStudent(data, student, profile.id))
       : data.students;
   const activeStudents = visibleStudents.filter(
     (student) => student.status !== "inactive" && student.status !== "withdrawn",

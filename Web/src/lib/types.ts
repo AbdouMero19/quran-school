@@ -49,6 +49,13 @@ export type Student = {
   notes: string | null;
 };
 
+export type StudentParent = {
+  student_id: string;
+  parent_id: string;
+  relationship: string | null;
+  is_primary: boolean | null;
+};
+
 export type Grade = {
   id: string;
   student_id: string;
@@ -78,6 +85,7 @@ export type SchoolData = {
   modules: ModuleRow[];
   classes: ClassRow[];
   students: Student[];
+  studentParents: StudentParent[];
   grades: Grade[];
   announcements: Announcement[];
 };

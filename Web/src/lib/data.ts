@@ -8,6 +8,7 @@ import type {
   Profile,
   SchoolData,
   Student,
+  StudentParent,
 } from "./types";
 
 const readRows = async <T,>(
@@ -43,6 +44,7 @@ export async function fetchSchoolData(): Promise<SchoolData> {
     modules,
     classes,
     students,
+    studentParents,
     grades,
     announcements,
   ] = await Promise.all([
@@ -80,6 +82,11 @@ export async function fetchSchoolData(): Promise<SchoolData> {
         )
         .order("last_name"),
     ),
+    readRows<StudentParent>(
+      supabase
+        .from("student_parents")
+        .select("student_id, parent_id, relationship, is_primary"),
+    ),
     readRows<Grade>(
       supabase
         .from("grades")
@@ -104,6 +111,7 @@ export async function fetchSchoolData(): Promise<SchoolData> {
     modules,
     classes,
     students,
+    studentParents,
     grades,
     announcements,
   };

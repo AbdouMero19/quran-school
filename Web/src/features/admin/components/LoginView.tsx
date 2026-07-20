@@ -25,7 +25,7 @@ export function LoginView({
     setIsSubmitting(true);
 
     const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
+      email: email.trim().toLowerCase(),
       password,
     });
 

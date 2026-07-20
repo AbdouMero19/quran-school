@@ -7,6 +7,7 @@ import {
   className,
   formatDate,
   profileName,
+  studentParentNames,
   studentName,
   titleCase,
 } from "../utils/school";
@@ -35,7 +36,7 @@ export function StudentCard({
         <Text style={styles.badgeText}>{titleCase(student.status ?? "active")}</Text>
       </View>
       <Text style={styles.itemMeta}>Class: {className(data, student.class_id)}</Text>
-      <Text style={styles.itemMeta}>Parent: {profileName(data, student.parent_id)}</Text>
+      <Text style={styles.itemMeta}>Parents: {studentParentNames(data, student)}</Text>
       {student.notes ? <Text style={styles.itemBody}>{student.notes}</Text> : null}
     </Pressable>
   );

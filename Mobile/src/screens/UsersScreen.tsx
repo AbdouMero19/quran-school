@@ -110,7 +110,9 @@ function UserForm({
     setNotice("");
 
     if (!canSubmit) {
-      setErrorMessage("Enter a name, email, allowed role, and 6 character password.");
+      setErrorMessage(
+        "Enter a name, email, allowed role, and 6 character password.",
+      );
       return;
     }
 
@@ -163,7 +165,13 @@ function UserForm({
         onChangeText={setEmail}
         value={email}
       />
-      <Field label="Phone" onChangeText={setPhoneNumber} value={phoneNumber} />
+      <Field
+        keyboardType="phone-pad"
+        label="Phone"
+        onChangeText={setPhoneNumber}
+        placeholder="+213..."
+        value={phoneNumber}
+      />
       <Field
         label="Temporary password"
         onChangeText={setPassword}

@@ -11,6 +11,7 @@ import {
   className,
   formatDate,
   profileName,
+  studentParentIds,
   studentName,
   titleCase,
 } from "../utils/school";
@@ -196,9 +197,11 @@ export function StudentDetailModal({
   setNotice: (message: string) => void;
   student: Student | null;
 }) {
-  const parent = student
-    ? data.profiles.find((person) => person.id === student.parent_id)
-    : null;
+  const parents = student
+    ? studentParentIds(data, student)
+        .map((parentId) => data.profiles.find((person) => person.id === parentId))
+        .filter((person): person is Profile => Boolean(person))
+    : [];
   const classRow = student
     ? data.classes.find((item) => item.id === student.class_id)
     : null;
@@ -233,12 +236,26 @@ export function StudentDetailModal({
           </DetailSection>
 
           <DetailSection title="Parent information">
-            <DetailRow label="Name" value={parent?.full_name ?? "Parent"} />
-            <DetailRow label="Phone" value={parent?.phone_number ?? "No phone"} />
-            <DetailRow
-              label="Account"
-              value={parent?.is_active === false ? "Inactive" : "Active"}
-            />
+            {parents.length === 0 ? (
+              <Text style={styles.emptyText}>No parent contacts found.</Text>
+            ) : (
+              parents.map((parent, index) => (
+                <View key={parent.id} style={styles.detailListItem}>
+                  <View style={styles.itemHeader}>
+                    <Text style={styles.itemTitle}>{parent.full_name}</Text>
+                    <Text style={styles.badgeText}>
+                      {index === 0 ? "Primary" : "Secondary"}
+                    </Text>
+                  </View>
+                  <Text style={styles.itemMeta}>
+                    Phone: {parent.phone_number ?? "No phone"}
+                  </Text>
+                  <Text style={styles.itemMeta}>
+                    Account: {parent.is_active === false ? "Inactive" : "Active"}
+                  </Text>
+                </View>
+              ))
+            )}
           </DetailSection>
 
           <DetailSection title="Grade history">
@@ -325,7 +342,9 @@ export function ClassDetailModal({
                 <DetailRow
                   key={student.id}
                   label={studentName(student)}
-                  value={profileName(data, student.parent_id)}
+                  value={studentParentIds(data, student)
+                    .map((parentId) => profileName(data, parentId))
+                    .join(", ")}
                 />
               ))
             )}

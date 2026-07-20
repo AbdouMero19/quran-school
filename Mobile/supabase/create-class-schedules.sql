@@ -69,7 +69,9 @@ create policy "Users can view relevant class schedules"
     or exists (
       select 1
       from public.students
-      where students.parent_id = auth.uid()
+      join public.student_parents
+        on student_parents.student_id = students.id
+      where student_parents.parent_id = auth.uid()
         and students.class_id = class_schedules.class_id
     )
   );

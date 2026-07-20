@@ -11,6 +11,7 @@ import type {
   Profile,
   StudentAbsence,
   Student,
+  StudentParent,
 } from "../types";
 import { canManageSchool } from "../utils/school";
 import { supabase } from "./supabase";
@@ -45,20 +46,19 @@ export async function fetchUserProfile(userId: string) {
 
 export async function fetchSchoolData(currentProfile: Profile): Promise<AppData> {
   const isAdminLike = canManageSchool(currentProfile.role);
-  const profileRows = isAdminLike
-    ? await readRows<Profile>(
-        supabase
-          .from("profiles")
-          .select("id, role, full_name, phone_number, is_active")
-          .order("full_name"),
-      )
-    : [currentProfile];
+  const profileRows = await readRows<Profile>(
+    supabase
+      .from("profiles")
+      .select("id, role, full_name, phone_number, is_active")
+      .order("full_name"),
+  ).catch(() => (isAdminLike ? [] : [currentProfile]));
 
   const [
     academicYears,
     modules,
     classes,
     students,
+    studentParents,
     grades,
     schedules,
     absences,
@@ -91,6 +91,11 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
           "id, first_name, last_name, date_of_birth, gender, parent_id, class_id, enrollment_date, status, notes",
         )
         .order("last_name"),
+    ),
+    readRows<StudentParent>(
+      supabase
+        .from("student_parents")
+        .select("student_id, parent_id, relationship, is_primary"),
     ),
     readRows<Grade>(
       supabase
@@ -131,6 +136,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     modules,
     classes,
     students,
+    studentParents,
     grades,
     schedules,
     absences,
