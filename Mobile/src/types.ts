@@ -1,5 +1,5 @@
 export type UserRole = "director" | "admin" | "teacher" | "parent";
-export type StudentStatus = "active" | "inactive" | "graduated" | "withdrawn";
+export type StudentStatus = "active" | "inactive" | "pending" | "graduated" | "withdrawn";
 export type StudentGender = "male" | "female";
 export type GradeType = "quiz" | "exam" | "participation" | "assignment";
 export type Audience = "all" | "parents" | "teachers" | "specific_class";
@@ -20,7 +20,8 @@ export type TabKey =
   | "classes"
   | "schedule"
   | "grades"
-  | "announcements";
+  | "announcements"
+  | "profile";
 
 export type Profile = {
   id: string;
@@ -72,6 +73,16 @@ export type StudentParent = {
   parent_id: string;
   relationship: string | null;
   is_primary: boolean | null;
+};
+
+export type StudentContact = {
+  id: string;
+  student_id: string;
+  full_name: string | null;
+  email: string | null;
+  phone_number: string | null;
+  relationship: string;
+  created_by: string | null;
 };
 
 export type Grade = {
@@ -126,6 +137,7 @@ export type AppData = {
   classes: ClassRow[];
   students: Student[];
   studentParents: StudentParent[];
+  studentContacts: StudentContact[];
   grades: Grade[];
   schedules: ClassSchedule[];
   absences: StudentAbsence[];

@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import {
   ChoiceRow,
+  DeleteButton,
+  EditButton,
   EmptyState,
   Field,
   PrimaryButton,
@@ -10,6 +12,7 @@ import {
   SmallButton,
 } from "../components/ui";
 import { daysOfWeek } from "../constants/school";
+import { useLanguage } from "../i18n/LanguageContext";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, ClassSchedule, DayOfWeek, Profile } from "../types";
@@ -125,6 +128,21 @@ export function ScheduleScreen({ data, onRefresh, profile, setNotice }: ScreenPr
           <ScheduleCalendar
             canManage={canManage}
             data={data}
+            onDelete={async (schedule) => {
+              const { error } = await supabase
+                .from("class_schedules")
+                .delete()
+                .eq("id", schedule.id);
+
+              if (error) {
+                setNotice(error.message);
+                return false;
+              }
+
+              setNotice("Schedule deleted.");
+              onRefresh();
+              return true;
+            }}
             onEdit={(schedule) => {
               setEditingSchedule(schedule);
               setShowForm(true);
@@ -140,14 +158,17 @@ export function ScheduleScreen({ data, onRefresh, profile, setNotice }: ScreenPr
 function ScheduleCalendar({
   canManage,
   data,
+  onDelete,
   onEdit,
   schedules,
 }: {
   canManage: boolean;
   data: AppData;
+  onDelete: (schedule: ClassSchedule) => Promise<boolean>;
   onEdit: (schedule: ClassSchedule) => void;
   schedules: ClassSchedule[];
 }) {
+  const { isRTL, language, translate } = useLanguage();
   const schedulesByDay = new Map<DayOfWeek, ClassSchedule[]>(
     daysOfWeek.map((day) => [
       day,
@@ -163,22 +184,29 @@ function ScheduleCalendar({
         return (
           <View key={day} style={styles.scheduleDay}>
             <View style={styles.scheduleDayHeader}>
-              <Text style={styles.scheduleDayName}>{titleCase(day)}</Text>
-              <Text style={styles.scheduleDayCount}>
+              <Text style={[styles.scheduleDayName, isRTL && styles.rtlText]}>
+                {translate(titleCase(day))}
+              </Text>
+              <Text style={[styles.scheduleDayCount, isRTL && styles.rtlText]}>
                 {daySchedules.length === 0
-                  ? "Free"
-                  : `${daySchedules.length} class${daySchedules.length === 1 ? "" : "es"}`}
+                  ? translate("Free")
+                  : language === "ar"
+                    ? `${daySchedules.length} حصة`
+                    : `${daySchedules.length} class${daySchedules.length === 1 ? "" : "es"}`}
               </Text>
             </View>
             <View style={styles.scheduleEvents}>
               {daySchedules.length === 0 ? (
-                <Text style={styles.scheduleEmptySlot}>No classes scheduled</Text>
+                <Text style={styles.scheduleEmptySlot}>
+                  {translate("No classes scheduled")}
+                </Text>
               ) : (
                 daySchedules.map((schedule) => (
                   <ScheduleEvent
                     canManage={canManage}
                     data={data}
                     key={schedule.id}
+                    onDelete={() => onDelete(schedule)}
                     onEdit={() => onEdit(schedule)}
                     schedule={schedule}
                   />
@@ -195,26 +223,21 @@ function ScheduleCalendar({
 function ScheduleEvent({
   canManage,
   data,
+  onDelete,
   onEdit,
   schedule,
 }: {
   canManage: boolean;
   data: AppData;
+  onDelete: () => Promise<boolean>;
   onEdit: () => void;
   schedule: ClassSchedule;
 }) {
+  const { isRTL, translate } = useLanguage();
   const classRow = data.classes.find((item) => item.id === schedule.class_id);
 
   return (
-    <Pressable
-      disabled={!canManage}
-      onPress={onEdit}
-      style={({ pressed }) => [
-        styles.scheduleEvent,
-        canManage && styles.scheduleEventEditable,
-        pressed && styles.itemCardPressed,
-      ]}
-    >
+    <View style={styles.scheduleEvent}>
       <View style={styles.scheduleEventTimeRail}>
         <Text style={styles.scheduleEventTime}>{formatTime(schedule.start_time)}</Text>
         <View style={styles.scheduleEventLine} />
@@ -222,18 +245,33 @@ function ScheduleEvent({
       </View>
       <View style={styles.scheduleEventBody}>
         <View style={styles.itemHeader}>
-          <Text style={styles.scheduleEventTitle}>{className(data, schedule.class_id)}</Text>
-          {canManage ? <Text style={styles.scheduleEditText}>Edit</Text> : null}
+          <Text style={[styles.scheduleEventTitle, isRTL && styles.rtlText]}>
+            {className(data, schedule.class_id)}
+          </Text>
+          {canManage ? (
+            <View style={styles.recordActions}>
+              <EditButton label="Modify schedule" onPress={onEdit} />
+              <DeleteButton
+                confirmMessage="This schedule entry will be permanently deleted."
+                label="Delete schedule"
+                onConfirm={onDelete}
+              />
+            </View>
+          ) : null}
         </View>
-        <Text style={styles.itemMeta}>
-          Teacher: {profileName(data, classRow?.teacher_id ?? null)}
+        <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+          {translate("Teacher")}: {profileName(data, classRow?.teacher_id ?? null)}
         </Text>
         {schedule.location ? (
-          <Text style={styles.itemMeta}>Location: {schedule.location}</Text>
+          <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+            {translate("Location")}: {schedule.location}
+          </Text>
         ) : null}
-        {schedule.notes ? <Text style={styles.itemBody}>{schedule.notes}</Text> : null}
+        {schedule.notes ? (
+          <Text style={[styles.itemBody, isRTL && styles.rtlText]}>{schedule.notes}</Text>
+        ) : null}
       </View>
-    </Pressable>
+    </View>
   );
 }
 

@@ -170,6 +170,7 @@ export function createDemoData(currentProfile: Profile): AppData {
         is_primary: false,
       },
     ],
+    studentContacts: [],
     grades: [
       {
         id: "demo-grade-1",

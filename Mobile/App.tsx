@@ -1,4 +1,5 @@
 import type { Session } from "@supabase/supabase-js";
+import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import {
   Pressable,
@@ -9,9 +10,16 @@ import {
 } from "react-native";
 
 import { AppFrame } from "./src/components/AppFrame";
-import { CenteredState, InlineNotice } from "./src/components/ui";
-import { roleLabels } from "./src/constants/school";
+import { LanguageToggle } from "./src/components/LanguageToggle";
+import {
+  CenteredState,
+  InlineNotice,
+  PrimaryButton,
+  SmallButton,
+} from "./src/components/ui";
+import { roleLabels, schoolName } from "./src/constants/school";
 import { createDemoData } from "./src/data/demoData";
+import { LanguageProvider, useLanguage } from "./src/i18n/LanguageContext";
 import { emptyData, fetchSchoolData, fetchUserProfile } from "./src/lib/schoolData";
 import { hasSupabaseCredentials, supabase } from "./src/lib/supabase";
 import { ScreenRouter } from "./src/navigation/ScreenRouter";
@@ -20,7 +28,8 @@ import { LoginScreen } from "./src/screens/LoginScreen";
 import { styles } from "./src/theme/styles";
 import type { AppData, Profile, TabKey } from "./src/types";
 
-export default function App() {
+function SchoolApp() {
+  const { isRTL, translate } = useLanguage();
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [data, setData] = useState<AppData>(emptyData);
@@ -64,6 +73,12 @@ export default function App() {
 
         setProfile(profileRow);
         setActiveTab(profileRow.role === "parent" ? "children" : "overview");
+
+        if (profileRow.role === "parent" && profileRow.is_active === false) {
+          setData(emptyData);
+          return;
+        }
+
         await loadData(profileRow);
       } catch (error) {
         const message =
@@ -122,6 +137,21 @@ export default function App() {
     }
   };
 
+  const handleProfileUpdated = async () => {
+    if (!session?.user.id) {
+      return;
+    }
+
+    const updatedProfile = await fetchUserProfile(session.user.id);
+
+    if (!updatedProfile) {
+      throw new Error("Your profile could not be reloaded.");
+    }
+
+    setProfile(updatedProfile);
+    await loadData(updatedProfile);
+  };
+
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     setSession(null);
@@ -152,7 +182,35 @@ export default function App() {
   if (!session || !profile) {
     return (
       <AppFrame>
-        <LoginScreen notice={notice} />
+        <LoginScreen notice={notice} onRegistrationSubmitted={loadProfile} />
+      </AppFrame>
+    );
+  }
+
+  if (profile.role === "parent" && profile.is_active === false) {
+    return (
+      <AppFrame>
+        <View style={styles.pendingShell}>
+          <View style={styles.pendingHeader}>
+            <LanguageToggle light />
+          </View>
+          <View style={styles.pendingPanel}>
+            <View style={styles.pendingIcon}>
+              <Ionicons color="#168f7d" name="time-outline" size={42} />
+            </View>
+            <Text style={styles.pendingTitle}>{translate("Registration pending")}</Text>
+            <Text style={styles.pendingBody}>
+              {translate(
+                "Your parent account is waiting for approval from a director or admin.",
+              )}
+            </Text>
+            <PrimaryButton
+              label="Check approval"
+              onPress={() => void loadProfile(session.user.id)}
+            />
+            <SmallButton label="Sign out" onPress={handleSignOut} />
+          </View>
+        </View>
       </AppFrame>
     );
   }
@@ -162,68 +220,86 @@ export default function App() {
   return (
     <AppFrame>
       <View style={styles.appShell}>
-        <View style={styles.topBar}>
+        <View style={[styles.topBar, isRTL && styles.rtlRow]}>
+          <LanguageToggle light />
           <View style={styles.identityBlock}>
-            <Text style={styles.appName}>Quran School</Text>
-            <Text style={styles.mutedText}>
-              {profile.full_name} - {roleLabels[profile.role]}
+            <Text style={styles.appName}>
+              {schoolName}
+            </Text>
+            <Text style={styles.headerMeta}>
+              {profile.full_name} - {translate(roleLabels[profile.role])}
             </Text>
           </View>
-          <Pressable onPress={handleSignOut} style={styles.ghostButton}>
-            <Text style={styles.ghostButtonText}>Sign out</Text>
+          <Pressable
+            accessibilityLabel={translate("Sign out")}
+            onPress={handleSignOut}
+            style={styles.headerIconButton}
+          >
+            <Ionicons color="#ffffff" name="log-out-outline" size={22} />
           </Pressable>
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.tabScroller}
-          contentContainerStyle={styles.tabRow}
-        >
-          {tabs.map((tab) => (
-            <Pressable
-              key={tab.key}
-              onPress={() => setActiveTab(tab.key)}
-              style={[
-                styles.tabButton,
-                activeTab === tab.key && styles.tabButtonActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.tabButtonText,
-                  activeTab === tab.key && styles.tabButtonTextActive,
-                ]}
-              >
-                {tab.label}
-              </Text>
-            </Pressable>
-          ))}
-        </ScrollView>
+        <View style={styles.contentSurface}>
+          {notice ? (
+            <View style={styles.noticeWrap}>
+              <InlineNotice message={notice} />
+            </View>
+          ) : null}
 
-        {notice ? (
-          <View style={styles.noticeWrap}>
-            <InlineNotice message={notice} />
-          </View>
-        ) : null}
+          <ScrollView
+            style={styles.content}
+            contentContainerStyle={styles.contentInner}
+            refreshControl={
+              <RefreshControl refreshing={isLoadingData} onRefresh={handleRefresh} />
+            }
+          >
+            <ScreenRouter
+              activeTab={activeTab}
+              data={data}
+              isLoading={isLoadingData}
+              onProfileUpdated={handleProfileUpdated}
+              onRefresh={handleRefresh}
+              profile={profile}
+              setNotice={setNotice}
+            />
+          </ScrollView>
 
-        <ScrollView
-          style={styles.content}
-          contentContainerStyle={styles.contentInner}
-          refreshControl={
-            <RefreshControl refreshing={isLoadingData} onRefresh={handleRefresh} />
-          }
-        >
-          <ScreenRouter
-            activeTab={activeTab}
-            data={data}
-            isLoading={isLoadingData}
-            onRefresh={handleRefresh}
-            profile={profile}
-            setNotice={setNotice}
-          />
-        </ScrollView>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.tabScroller}
+            contentContainerStyle={styles.tabRow}
+          >
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.key;
+
+              return (
+                <Pressable
+                  accessibilityLabel={translate(tab.label)}
+                  key={tab.key}
+                  onPress={() => setActiveTab(tab.key)}
+                  style={[styles.tabButton, isActive && styles.tabButtonActive]}
+                >
+                  <Ionicons
+                    color={isActive ? "#ffffff" : "#bde9e1"}
+                    name={tab.icon}
+                    size={22}
+                  />
+                  <Text style={styles.tabButtonText}>{translate(tab.label)}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
       </View>
     </AppFrame>
+  );
+}
+
+export default function App() {
+  return (
+    <LanguageProvider>
+      <SchoolApp />
+    </LanguageProvider>
   );
 }

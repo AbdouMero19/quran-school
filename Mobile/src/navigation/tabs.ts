@@ -1,6 +1,10 @@
+import { Ionicons } from "@expo/vector-icons";
+import type { ComponentProps } from "react";
+
 import type { TabKey, UserRole } from "../types";
 
 type TabItem = {
+  icon: ComponentProps<typeof Ionicons>["name"];
   key: TabKey;
   label: string;
 };
@@ -8,30 +12,33 @@ type TabItem = {
 export function getTabs(role: UserRole): TabItem[] {
   if (role === "parent") {
     return [
-      { key: "children", label: "Children" },
-      { key: "schedule", label: "Schedule" },
-      { key: "grades", label: "Grades" },
-      { key: "announcements", label: "News" },
+      { key: "children", label: "Children", icon: "people-circle-outline" },
+      { key: "schedule", label: "Schedule", icon: "calendar-outline" },
+      { key: "grades", label: "Grades", icon: "ribbon-outline" },
+      { key: "announcements", label: "News", icon: "notifications-outline" },
+      { key: "profile", label: "My profile", icon: "person-circle-outline" },
     ];
   }
 
   if (role === "teacher") {
     return [
-      { key: "overview", label: "Home" },
-      { key: "students", label: "Students" },
-      { key: "schedule", label: "Schedule" },
-      { key: "grades", label: "Grades" },
-      { key: "announcements", label: "News" },
+      { key: "overview", label: "Home", icon: "home-outline" },
+      { key: "students", label: "Students", icon: "school-outline" },
+      { key: "schedule", label: "Schedule", icon: "calendar-outline" },
+      { key: "grades", label: "Grades", icon: "ribbon-outline" },
+      { key: "announcements", label: "News", icon: "notifications-outline" },
+      { key: "profile", label: "My profile", icon: "person-circle-outline" },
     ];
   }
 
   return [
-    { key: "overview", label: "Home" },
-    { key: "users", label: "Users" },
-    { key: "students", label: "Students" },
-    { key: "classes", label: "Classes" },
-    { key: "schedule", label: "Schedule" },
-    { key: "grades", label: "Grades" },
-    { key: "announcements", label: "News" },
+    { key: "overview", label: "Home", icon: "home-outline" },
+    { key: "users", label: "Users", icon: "people-outline" },
+    { key: "students", label: "Students", icon: "school-outline" },
+    { key: "classes", label: "Classes", icon: "library-outline" },
+    { key: "schedule", label: "Schedule", icon: "calendar-outline" },
+    { key: "grades", label: "Grades", icon: "ribbon-outline" },
+    { key: "announcements", label: "News", icon: "notifications-outline" },
+    { key: "profile", label: "My profile", icon: "person-circle-outline" },
   ];
 }

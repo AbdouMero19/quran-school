@@ -12,7 +12,7 @@ export function AppFrame({ children }: AppFrameProps) {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.safeArea}>
-        <StatusBar style="dark" />
+        <StatusBar style="light" />
         {children}
       </SafeAreaView>
     </SafeAreaProvider>

@@ -59,3 +59,32 @@ export async function createUserFromMobile(input: CreateUserInput) {
     throw new Error(payload.error ?? "Could not create user.");
   }
 }
+
+export async function deleteUserFromMobile(userId: string) {
+  if (!webApiUrl) {
+    throw new Error(
+      "Set EXPO_PUBLIC_WEB_API_URL to your web app URL so mobile can delete users.",
+    );
+  }
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+
+  if (!token) {
+    throw new Error("Your session expired. Sign in again.");
+  }
+
+  const response = await fetch(`${webApiUrl}/api/users`, {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ userId }),
+  });
+  const payload = (await response.json()) as ApiResponse;
+
+  if (!response.ok) {
+    throw new Error(payload.error ?? "Could not delete user.");
+  }
+}

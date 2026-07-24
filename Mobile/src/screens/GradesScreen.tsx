@@ -4,6 +4,8 @@ import { View } from "react-native";
 import { GradeCard } from "../components/cards";
 import {
   ChoiceRow,
+  DeleteButton,
+  EditButton,
   EmptyState,
   Field,
   PrimaryButton,
@@ -13,9 +15,10 @@ import {
 import { gradeTypes } from "../constants/school";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
-import type { AppData, GradeType, Profile } from "../types";
+import type { AppData, Grade, GradeType, Profile } from "../types";
 import { isUuid } from "../utils/ids";
 import {
+  canManageSchool,
   className,
   isParentOfStudent,
   isStaff,
@@ -32,6 +35,7 @@ type ScreenProps = {
 
 export function GradesScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
+  const [editingGrade, setEditingGrade] = useState<Grade | null>(null);
   const visibleGrades =
     profile.role === "parent"
       ? data.grades.filter((grade) =>
@@ -51,7 +55,10 @@ export function GradesScreen({ data, onRefresh, profile, setNotice }: ScreenProp
           isStaff(profile.role) ? (
             <SmallButton
               label={showForm ? "Close" : "Add grade"}
-              onPress={() => setShowForm((value) => !value)}
+              onPress={() => {
+                setEditingGrade(null);
+                setShowForm((value) => !value);
+              }}
             />
           ) : undefined
         }
@@ -59,6 +66,12 @@ export function GradesScreen({ data, onRefresh, profile, setNotice }: ScreenProp
         {showForm ? (
           <GradeForm
             data={data}
+            editingGrade={editingGrade}
+            key={editingGrade?.id ?? "new-grade"}
+            onCancel={() => {
+              setEditingGrade(null);
+              setShowForm(false);
+            }}
             onRefresh={onRefresh}
             profile={profile}
             setNotice={setNotice}
@@ -69,7 +82,39 @@ export function GradesScreen({ data, onRefresh, profile, setNotice }: ScreenProp
           <EmptyState text="No grades found." />
         ) : (
           visibleGrades.map((grade) => (
-            <GradeCard key={grade.id} data={data} grade={grade} />
+            <View key={grade.id} style={styles.stackSmall}>
+              <GradeCard data={data} grade={grade} />
+              {canManageSchool(profile.role) ? (
+                <View style={styles.recordActions}>
+                  <EditButton
+                    label="Modify grade"
+                    onPress={() => {
+                      setEditingGrade(grade);
+                      setShowForm(true);
+                    }}
+                  />
+                  <DeleteButton
+                    confirmMessage="This grade will be permanently deleted."
+                    label="Delete grade"
+                    onConfirm={async () => {
+                      const { error } = await supabase
+                        .from("grades")
+                        .delete()
+                        .eq("id", grade.id);
+
+                      if (error) {
+                        setNotice(error.message);
+                        return false;
+                      }
+
+                      setNotice("Grade deleted.");
+                      onRefresh();
+                      return true;
+                    }}
+                  />
+                </View>
+              ) : null}
+            </View>
           ))
         )}
       </Section>
@@ -79,11 +124,15 @@ export function GradesScreen({ data, onRefresh, profile, setNotice }: ScreenProp
 
 function GradeForm({
   data,
+  editingGrade,
+  onCancel,
   onRefresh,
   profile,
   setNotice,
 }: {
   data: AppData;
+  editingGrade: Grade | null;
+  onCancel: () => void;
   onRefresh: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
@@ -96,11 +145,17 @@ function GradeForm({
     value: student.id,
     detail: className(data, student.class_id),
   }));
-  const [studentId, setStudentId] = useState(studentChoices[0]?.value ?? "");
-  const [gradeType, setGradeType] = useState<GradeType>("participation");
-  const [score, setScore] = useState("");
-  const [maxScore, setMaxScore] = useState("");
-  const [notes, setNotes] = useState("");
+  const [studentId, setStudentId] = useState(
+    editingGrade?.student_id ?? studentChoices[0]?.value ?? "",
+  );
+  const [gradeType, setGradeType] = useState<GradeType>(
+    editingGrade?.grade_type ?? "participation",
+  );
+  const [score, setScore] = useState(editingGrade?.score ?? "");
+  const [maxScore, setMaxScore] = useState(
+    editingGrade?.max_score ? String(editingGrade.max_score) : "",
+  );
+  const [notes, setNotes] = useState(editingGrade?.notes ?? "");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const selectedStudent = data.students.find((student) => student.id === studentId);
@@ -114,23 +169,26 @@ function GradeForm({
     setIsSubmitting(true);
     setNotice("");
 
-    const { error } = await supabase.from("grades").insert({
+    const payload = {
       student_id: selectedStudent.id,
       class_id: selectedStudent.class_id,
       module_id: null,
-      teacher_id: profile.id,
+      teacher_id: editingGrade?.teacher_id ?? profile.id,
       grade_type: gradeType,
       score: score.trim(),
       max_score: maxScore.trim() ? Number(maxScore) : null,
       notes: notes.trim() || null,
-    });
+    };
+    const request = editingGrade
+      ? supabase.from("grades").update(payload).eq("id", editingGrade.id)
+      : supabase.from("grades").insert(payload);
+    const { error } = await request;
 
     if (error) {
       setNotice(error.message);
     } else {
-      setScore("");
-      setMaxScore("");
-      setNotes("");
+      setNotice(editingGrade ? "Grade updated." : "Grade created.");
+      onCancel();
       onRefresh();
     }
 
@@ -170,7 +228,7 @@ function GradeForm({
       <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
       <PrimaryButton
         disabled={!studentId || score.trim().length < 1 || isSubmitting}
-        label={isSubmitting ? "Saving..." : "Save grade"}
+        label={isSubmitting ? "Saving..." : editingGrade ? "Update grade" : "Save grade"}
         onPress={handleSubmit}
       />
     </View>

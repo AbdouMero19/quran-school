@@ -21,11 +21,15 @@ type CreateUserBody = {
   role?: UserRole;
 };
 
+type DeleteUserBody = {
+  userId?: string;
+};
+
 const validRoles: UserRole[] = ["director", "admin", "teacher", "parent"];
 
 const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "POST, DELETE, OPTIONS",
   "Access-Control-Allow-Origin": "*",
 };
 
@@ -183,4 +187,91 @@ export async function POST(request: NextRequest) {
       is_active: true,
     },
   });
+}
+
+export async function DELETE(request: NextRequest) {
+  if (!supabaseUrl || !anonKey) {
+    return json(
+      { error: "Missing Supabase public configuration." },
+      { status: 500 },
+    );
+  }
+
+  if (!serviceRoleKey) {
+    return json(
+      {
+        error:
+          "User deletion needs SUPABASE_SERVICE_ROLE_KEY in Web/.env.local because Supabase Auth admin APIs are server-only.",
+      },
+      { status: 500 },
+    );
+  }
+
+  const authHeader = request.headers.get("authorization");
+  const accessToken = authHeader?.replace(/^Bearer\s+/i, "");
+
+  if (!accessToken) {
+    return json({ error: "Missing access token." }, { status: 401 });
+  }
+
+  const userClient = createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  });
+  const {
+    data: { user },
+    error: authError,
+  } = await userClient.auth.getUser(accessToken);
+
+  if (authError || !user) {
+    return json({ error: "Invalid session." }, { status: 401 });
+  }
+
+  const { data: actorProfile, error: profileError } = await userClient
+    .from("profiles")
+    .select("id, role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError || !actorProfile) {
+    return json(
+      { error: profileError?.message ?? "No profile found for current user." },
+      { status: 403 },
+    );
+  }
+
+  if (!["director", "admin"].includes(actorProfile.role)) {
+    return json(
+      { error: "Only directors and admins can delete users." },
+      { status: 403 },
+    );
+  }
+
+  const { userId } = (await request.json()) as DeleteUserBody;
+
+  if (!userId) {
+    return json({ error: "A user ID is required." }, { status: 400 });
+  }
+
+  if (userId === user.id) {
+    return json(
+      { error: "You cannot delete your currently signed-in account." },
+      { status: 400 },
+    );
+  }
+
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error: deleteError } = await adminClient.auth.admin.deleteUser(userId);
+
+  if (deleteError) {
+    return json({ error: deleteError.message }, { status: 400 });
+  }
+
+  return json({ success: true });
 }

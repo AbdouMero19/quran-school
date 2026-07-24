@@ -8,6 +8,7 @@ export const emptyData: SchoolData = {
   classes: [],
   students: [],
   studentParents: [],
+  studentContacts: [],
   grades: [],
   announcements: [],
 };

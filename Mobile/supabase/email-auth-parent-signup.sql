@@ -1,5 +1,8 @@
 -- Email/password auth and many-to-many parent/student links.
 -- Run this in Supabase SQL Editor for project vqezljfhqlxekyzfqtyo.
+-- Then run pending-parent-registrations.sql for the current approval/contact flow.
+
+alter type public.student_status add value if not exists 'pending';
 
 create table if not exists public.student_parents (
   student_id uuid not null references public.students(id) on delete cascade,
@@ -119,26 +122,91 @@ create policy "Users can view own profile"
 create policy "Parents can create their own profile"
   on public.profiles
   for insert
-  with check (id = auth.uid() and role = 'parent');
+  with check (id = auth.uid() and role = 'parent' and is_active = false);
 
-create policy "Parents can update their own profile"
+drop policy if exists "Directors and admins can approve parent profiles" on public.profiles;
+
+create policy "Directors and admins can approve parent profiles"
   on public.profiles
   for update
-  using (id = auth.uid() and role = 'parent')
-  with check (id = auth.uid() and role = 'parent');
+  using (
+    public.current_user_role() in ('director', 'admin')
+    and role = 'parent'
+  )
+  with check (
+    public.current_user_role() in ('director', 'admin')
+    and role = 'parent'
+  );
 
 drop policy if exists "Parents can register their own children" on public.students;
 drop policy if exists "Users can view linked students" on public.students;
+drop policy if exists "Directors and admins can create students" on public.students;
+drop policy if exists "Directors and admins can manage students" on public.students;
 
 create policy "Parents can register their own children"
   on public.students
   for insert
-  with check (parent_id = auth.uid());
+  with check (parent_id = auth.uid() and status::text = 'pending');
+
+create policy "Directors and admins can create students"
+  on public.students
+  for insert
+  with check (public.current_user_role() in ('director', 'admin'));
+
+create policy "Directors and admins can manage students"
+  on public.students
+  for update
+  using (public.current_user_role() in ('director', 'admin'))
+  with check (public.current_user_role() in ('director', 'admin'));
 
 create policy "Users can view linked students"
   on public.students
   for select
   using (public.can_view_student(id));
+
+create or replace function public.approve_parent_registration(target_student_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  registration_parent_id uuid;
+begin
+  if not coalesce(public.current_user_role() in ('director', 'admin'), false) then
+    raise exception 'Only directors and admins can approve registrations.';
+  end if;
+
+  select students.parent_id into registration_parent_id
+  from public.students
+  where students.id = target_student_id;
+
+  if registration_parent_id is null then
+    raise exception 'Student registration was not found.';
+  end if;
+
+  if not exists (
+    select 1
+    from public.profiles
+    where profiles.id = registration_parent_id
+      and profiles.role = 'parent'
+  ) then
+    raise exception 'The primary parent profile was not found.';
+  end if;
+
+  update public.profiles
+  set is_active = true
+  where id = registration_parent_id
+    and role = 'parent';
+
+  update public.students
+  set status = 'active'
+  where id = target_student_id;
+end;
+$$;
+
+revoke all on function public.approve_parent_registration(uuid) from public;
+grant execute on function public.approve_parent_registration(uuid) to authenticated;
 
 create or replace function public.link_secondary_parent_by_email(
   target_student_id uuid,
@@ -165,6 +233,7 @@ begin
   from public.profiles
   join auth.users on users.id = profiles.id
   where profiles.role = 'parent'
+    and profiles.is_active = true
     and lower(users.email) = lower(target_email)
   limit 1;
 

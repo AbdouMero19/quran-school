@@ -2,6 +2,7 @@ import { AnnouncementsScreen } from "../screens/AnnouncementsScreen";
 import { ClassesScreen } from "../screens/ClassesScreen";
 import { GradesScreen } from "../screens/GradesScreen";
 import { OverviewScreen } from "../screens/OverviewScreen";
+import { ProfileScreen } from "../screens/ProfileScreen";
 import { ScheduleScreen } from "../screens/ScheduleScreen";
 import { StudentsScreen } from "../screens/StudentsScreen";
 import { UsersScreen } from "../screens/UsersScreen";
@@ -13,6 +14,7 @@ type ScreenRouterProps = {
   data: AppData;
   isLoading: boolean;
   onRefresh: () => void;
+  onProfileUpdated: () => Promise<void>;
   profile: Profile;
   setNotice: (message: string) => void;
 };
@@ -22,6 +24,7 @@ export function ScreenRouter({
   data,
   isLoading,
   onRefresh,
+  onProfileUpdated,
   profile,
   setNotice,
 }: ScreenRouterProps) {
@@ -82,6 +85,16 @@ export function ScreenRouter({
       <GradesScreen
         data={data}
         onRefresh={onRefresh}
+        profile={profile}
+        setNotice={setNotice}
+      />
+    );
+  }
+
+  if (activeTab === "profile") {
+    return (
+      <ProfileScreen
+        onProfileUpdated={onProfileUpdated}
         profile={profile}
         setNotice={setNotice}
       />

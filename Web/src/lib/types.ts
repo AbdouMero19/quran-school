@@ -1,5 +1,5 @@
 export type UserRole = "director" | "admin" | "teacher" | "parent";
-export type StudentStatus = "active" | "inactive" | "graduated" | "withdrawn";
+export type StudentStatus = "active" | "inactive" | "pending" | "graduated" | "withdrawn";
 export type StudentGender = "male" | "female";
 export type GradeType = "quiz" | "exam" | "participation" | "assignment";
 export type Audience = "all" | "parents" | "teachers" | "specific_class";
@@ -56,6 +56,16 @@ export type StudentParent = {
   is_primary: boolean | null;
 };
 
+export type StudentContact = {
+  id: string;
+  student_id: string;
+  full_name: string | null;
+  email: string | null;
+  phone_number: string | null;
+  relationship: string;
+  created_by: string | null;
+};
+
 export type Grade = {
   id: string;
   student_id: string;
@@ -86,6 +96,7 @@ export type SchoolData = {
   classes: ClassRow[];
   students: Student[];
   studentParents: StudentParent[];
+  studentContacts: StudentContact[];
   grades: Grade[];
   announcements: Announcement[];
 };

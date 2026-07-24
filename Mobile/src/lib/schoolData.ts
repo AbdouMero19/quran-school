@@ -11,6 +11,7 @@ import type {
   Profile,
   StudentAbsence,
   Student,
+  StudentContact,
   StudentParent,
 } from "../types";
 import { canManageSchool } from "../utils/school";
@@ -59,6 +60,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     classes,
     students,
     studentParents,
+    studentContacts,
     grades,
     schedules,
     absences,
@@ -96,6 +98,11 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
       supabase
         .from("student_parents")
         .select("student_id, parent_id, relationship, is_primary"),
+    ),
+    readRows<StudentContact>(
+      supabase
+        .from("student_contacts")
+        .select("id, student_id, full_name, email, phone_number, relationship, created_by"),
     ),
     readRows<Grade>(
       supabase
@@ -137,17 +144,14 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     classes,
     students,
     studentParents,
+    studentContacts,
     grades,
     schedules,
     absences,
     announcements,
   };
 
-  const hasDisplayData =
-    schoolData.classes.length > 0 ||
-    schoolData.students.length > 0 ||
-    schoolData.grades.length > 0 ||
-    schoolData.announcements.length > 0;
-
-  return hasDisplayData ? schoolData : createDemoData(currentProfile);
+  return currentProfile.id.startsWith("demo-")
+    ? createDemoData(currentProfile)
+    : schoolData;
 }

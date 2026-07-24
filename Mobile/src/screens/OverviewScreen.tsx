@@ -11,9 +11,7 @@ export function OverviewScreen({ data, profile }: { data: AppData; profile: Prof
     profile.role === "parent"
       ? data.students.filter((student) => isParentOfStudent(data, student, profile.id))
       : data.students;
-  const activeStudents = visibleStudents.filter(
-    (student) => student.status !== "inactive" && student.status !== "withdrawn",
-  );
+  const activeStudents = visibleStudents.filter((student) => student.status === "active");
   const recentGrades = data.grades.slice(0, 4);
   const recentAnnouncements = data.announcements.slice(0, 3);
 

@@ -4,6 +4,8 @@ import { View } from "react-native";
 import { AnnouncementCard } from "../components/cards";
 import {
   ChoiceRow,
+  DeleteButton,
+  EditButton,
   EmptyState,
   Field,
   PrimaryButton,
@@ -13,9 +15,9 @@ import {
 import { audiences } from "../constants/school";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
-import type { AppData, Audience, Profile } from "../types";
+import type { Announcement, AppData, Audience, Profile } from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
-import { isStaff, titleCase } from "../utils/school";
+import { canManageSchool, isStaff, titleCase } from "../utils/school";
 
 type ScreenProps = {
   data: AppData;
@@ -31,6 +33,8 @@ export function AnnouncementsScreen({
   setNotice,
 }: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
+  const [editingAnnouncement, setEditingAnnouncement] =
+    useState<Announcement | null>(null);
 
   return (
     <View style={styles.stack}>
@@ -40,7 +44,10 @@ export function AnnouncementsScreen({
           isStaff(profile.role) ? (
             <SmallButton
               label={showForm ? "Close" : "New"}
-              onPress={() => setShowForm((value) => !value)}
+              onPress={() => {
+                setEditingAnnouncement(null);
+                setShowForm((value) => !value);
+              }}
             />
           ) : undefined
         }
@@ -48,6 +55,12 @@ export function AnnouncementsScreen({
         {showForm ? (
           <AnnouncementForm
             data={data}
+            editingAnnouncement={editingAnnouncement}
+            key={editingAnnouncement?.id ?? "new-announcement"}
+            onCancel={() => {
+              setEditingAnnouncement(null);
+              setShowForm(false);
+            }}
             onRefresh={onRefresh}
             profile={profile}
             setNotice={setNotice}
@@ -58,11 +71,39 @@ export function AnnouncementsScreen({
           <EmptyState text="No announcements found." />
         ) : (
           data.announcements.map((announcement) => (
-            <AnnouncementCard
-              key={announcement.id}
-              announcement={announcement}
-              data={data}
-            />
+            <View key={announcement.id} style={styles.stackSmall}>
+              <AnnouncementCard announcement={announcement} data={data} />
+              {canManageSchool(profile.role) ? (
+                <View style={styles.recordActions}>
+                  <EditButton
+                    label="Modify announcement"
+                    onPress={() => {
+                      setEditingAnnouncement(announcement);
+                      setShowForm(true);
+                    }}
+                  />
+                  <DeleteButton
+                    confirmMessage="This announcement will be permanently deleted."
+                    label="Delete announcement"
+                    onConfirm={async () => {
+                      const { error } = await supabase
+                        .from("announcements")
+                        .delete()
+                        .eq("id", announcement.id);
+
+                      if (error) {
+                        setNotice(error.message);
+                        return false;
+                      }
+
+                      setNotice("Announcement deleted.");
+                      onRefresh();
+                      return true;
+                    }}
+                  />
+                </View>
+              ) : null}
+            </View>
           ))
         )}
       </Section>
@@ -72,11 +113,15 @@ export function AnnouncementsScreen({
 
 function AnnouncementForm({
   data,
+  editingAnnouncement,
+  onCancel,
   onRefresh,
   profile,
   setNotice,
 }: {
   data: AppData;
+  editingAnnouncement: Announcement | null;
+  onCancel: () => void;
   onRefresh: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
@@ -85,31 +130,44 @@ function AnnouncementForm({
     label: classRow.name,
     value: classRow.id,
   }));
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [audience, setAudience] = useState<Audience>("all");
-  const [classId, setClassId] = useState(classChoices[0]?.value ?? "");
+  const [title, setTitle] = useState(editingAnnouncement?.title ?? "");
+  const [content, setContent] = useState(editingAnnouncement?.content ?? "");
+  const [audience, setAudience] = useState<Audience>(
+    editingAnnouncement?.target_audience ?? "all",
+  );
+  const [classId, setClassId] = useState(
+    editingAnnouncement?.target_class_id ?? classChoices[0]?.value ?? "",
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async () => {
     setIsSubmitting(true);
     setNotice("");
 
-    const { error } = await supabase.from("announcements").insert({
+    const payload = {
       title: title.trim(),
       content: content.trim(),
-      author_id: profile.id,
+      author_id: editingAnnouncement?.author_id ?? profile.id,
       target_audience: audience,
       target_class_id:
         audience === "specific_class" ? nullableUuid(classId) : null,
       is_published: true,
-    });
+    };
+    const request = editingAnnouncement
+      ? supabase
+          .from("announcements")
+          .update(payload)
+          .eq("id", editingAnnouncement.id)
+      : supabase.from("announcements").insert(payload);
+    const { error } = await request;
 
     if (error) {
       setNotice(error.message);
     } else {
-      setTitle("");
-      setContent("");
+      setNotice(
+        editingAnnouncement ? "Announcement updated." : "Announcement published.",
+      );
+      onCancel();
       onRefresh();
     }
 
@@ -145,7 +203,13 @@ function AnnouncementForm({
           (audience === "specific_class" && !isUuid(classId)) ||
           isSubmitting
         }
-        label={isSubmitting ? "Publishing..." : "Publish"}
+        label={
+          isSubmitting
+            ? "Saving..."
+            : editingAnnouncement
+              ? "Update announcement"
+              : "Publish"
+        }
         onPress={handleSubmit}
       />
     </View>

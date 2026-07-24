@@ -1,6 +1,7 @@
 import { Pressable, Text, View } from "react-native";
 
 import { styles } from "../theme/styles";
+import { useLanguage } from "../i18n/LanguageContext";
 import type { Announcement, AppData, ClassRow, Grade, Module, Student } from "../types";
 import {
   academicYearName,
@@ -21,6 +22,8 @@ export function StudentCard({
   onPress?: () => void;
   student: Student;
 }) {
+  const { isRTL, translate } = useLanguage();
+
   return (
     <Pressable
       disabled={!onPress}
@@ -32,12 +35,20 @@ export function StudentCard({
       ]}
     >
       <View style={styles.itemHeader}>
-        <Text style={styles.itemTitle}>{studentName(student)}</Text>
-        <Text style={styles.badgeText}>{titleCase(student.status ?? "active")}</Text>
+        <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>{studentName(student)}</Text>
+        <Text style={[styles.badgeText, isRTL && styles.rtlText]}>
+          {translate(titleCase(student.status ?? "active"))}
+        </Text>
       </View>
-      <Text style={styles.itemMeta}>Class: {className(data, student.class_id)}</Text>
-      <Text style={styles.itemMeta}>Parents: {studentParentNames(data, student)}</Text>
-      {student.notes ? <Text style={styles.itemBody}>{student.notes}</Text> : null}
+      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+        {translate("Class")}: {className(data, student.class_id)}
+      </Text>
+      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+        {translate("Parents")}: {studentParentNames(data, student)}
+      </Text>
+      {student.notes ? (
+        <Text style={[styles.itemBody, isRTL && styles.rtlText]}>{student.notes}</Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -51,6 +62,8 @@ export function ClassCard({
   data: AppData;
   onPress?: () => void;
 }) {
+  const { isRTL, translate } = useLanguage();
+
   return (
     <Pressable
       disabled={!onPress}
@@ -62,17 +75,19 @@ export function ClassCard({
       ]}
     >
       <View style={styles.itemHeader}>
-        <Text style={styles.itemTitle}>{classRow.name}</Text>
+        <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>{classRow.name}</Text>
         <Text style={styles.badgeText}>
           {classRow.current_students ?? 0}/{classRow.capacity ?? 0}
         </Text>
       </View>
-      <Text style={styles.itemMeta}>Teacher: {profileName(data, classRow.teacher_id)}</Text>
-      <Text style={styles.itemMeta}>
-        Year: {academicYearName(data, classRow.academic_year_id)}
+      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+        {translate("Teacher")}: {profileName(data, classRow.teacher_id)}
+      </Text>
+      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+        {translate("Academic year")}: {academicYearName(data, classRow.academic_year_id)}
       </Text>
       {classRow.description ? (
-        <Text style={styles.itemBody}>{classRow.description}</Text>
+        <Text style={[styles.itemBody, isRTL && styles.rtlText]}>{classRow.description}</Text>
       ) : null}
     </Pressable>
   );
@@ -85,6 +100,8 @@ export function ModuleCard({
   moduleRow: Module;
   onPress?: () => void;
 }) {
+  const { isRTL } = useLanguage();
+
   return (
     <Pressable
       disabled={!onPress}
@@ -96,17 +113,18 @@ export function ModuleCard({
       ]}
     >
       <View style={styles.itemHeader}>
-        <Text style={styles.itemTitle}>{moduleRow.name}</Text>
+        <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>{moduleRow.name}</Text>
         <Text style={styles.badgeText}>{moduleRow.code}</Text>
       </View>
       {moduleRow.description ? (
-        <Text style={styles.itemMeta}>{moduleRow.description}</Text>
+        <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>{moduleRow.description}</Text>
       ) : null}
     </Pressable>
   );
 }
 
 export function GradeCard({ data, grade }: { data: AppData; grade: Grade }) {
+  const { isRTL, translate } = useLanguage();
   const student = data.students.find((item) => item.id === grade.student_id);
   const moduleRow = data.modules.find((item) => item.id === grade.module_id);
   const contextLabel = moduleRow?.name ?? className(data, grade.class_id);
@@ -114,16 +132,20 @@ export function GradeCard({ data, grade }: { data: AppData; grade: Grade }) {
   return (
     <View style={styles.itemCard}>
       <View style={styles.itemHeader}>
-        <Text style={styles.itemTitle}>{student ? studentName(student) : "Student"}</Text>
+        <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>
+          {student ? studentName(student) : translate("Student")}
+        </Text>
         <Text style={styles.scoreText}>{grade.score}</Text>
       </View>
-      <Text style={styles.itemMeta}>
-        {contextLabel} - {titleCase(grade.grade_type)}
+      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+        {contextLabel} - {translate(titleCase(grade.grade_type))}
       </Text>
-      <Text style={styles.itemMeta}>
+      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
         {className(data, grade.class_id)} - {formatDate(grade.evaluation_date)}
       </Text>
-      {grade.notes ? <Text style={styles.itemBody}>{grade.notes}</Text> : null}
+      {grade.notes ? (
+        <Text style={[styles.itemBody, isRTL && styles.rtlText]}>{grade.notes}</Text>
+      ) : null}
     </View>
   );
 }
@@ -135,19 +157,22 @@ export function AnnouncementCard({
   announcement: Announcement;
   data: AppData;
 }) {
+  const { isRTL, translate } = useLanguage();
   const target =
     announcement.target_audience === "specific_class"
       ? className(data, announcement.target_class_id)
-      : titleCase(announcement.target_audience);
+      : translate(titleCase(announcement.target_audience));
 
   return (
     <View style={styles.itemCard}>
       <View style={styles.itemHeader}>
-        <Text style={styles.itemTitle}>{announcement.title}</Text>
+        <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>{announcement.title}</Text>
         <Text style={styles.badgeText}>{target}</Text>
       </View>
-      <Text style={styles.itemMeta}>{formatDate(announcement.published_at)}</Text>
-      <Text style={styles.itemBody}>{announcement.content}</Text>
+      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+        {formatDate(announcement.published_at)}
+      </Text>
+      <Text style={[styles.itemBody, isRTL && styles.rtlText]}>{announcement.content}</Text>
     </View>
   );
 }

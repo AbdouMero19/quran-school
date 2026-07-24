@@ -1,16 +1,21 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { StudentCard } from "../components/cards";
 import { StudentDetailModal } from "../components/detailModals";
 import {
+  CalendarField,
   ChoiceRow,
   EmptyState,
   Field,
+  InlineNotice,
+  MultiChoiceRow,
   PrimaryButton,
   Section,
   SmallButton,
 } from "../components/ui";
+import { useLanguage } from "../i18n/LanguageContext";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, Profile, Student, StudentGender } from "../types";
@@ -24,9 +29,41 @@ type ScreenProps = {
   setNotice: (message: string) => void;
 };
 
+type ContactDraft = {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+};
+
+type MissingParentSuggestion = {
+  identifier: string;
+};
+
+let nextContactDraftId = 0;
+
+function createContactDraft(identifier = ""): ContactDraft {
+  nextContactDraftId += 1;
+  const isEmail = identifier.includes("@");
+
+  return {
+    id: `contact-${Date.now()}-${nextContactDraftId}`,
+    fullName: "",
+    email: isEmail ? identifier.trim().toLowerCase() : "",
+    phone: isEmail ? "" : identifier.trim(),
+  };
+}
+
+function normalizeContactIdentifier(value: string) {
+  const trimmed = value.trim().toLowerCase();
+
+  return trimmed.includes("@") ? trimmed : trimmed.replace(/[^0-9+]/g, "");
+}
+
 export function StudentsScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const canRegister = profile.role === "parent" || canManageSchool(profile.role);
   const visibleStudents =
     profile.role === "parent"
       ? data.students.filter((student) => isParentOfStudent(data, student, profile.id))
@@ -45,20 +82,27 @@ export function StudentsScreen({ data, onRefresh, profile, setNotice }: ScreenPr
       <Section
         title={profile.role === "parent" ? "My children" : "Students"}
         action={
-          canManageSchool(profile.role) ? (
+          canRegister ? (
             <SmallButton
-              label={showForm ? "Close" : "Register"}
+              label={showForm ? "Close" : "Register child"}
               onPress={() => setShowForm((value) => !value)}
             />
           ) : undefined
         }
       >
         {showForm ? (
-          <StudentForm data={data} onRefresh={onRefresh} setNotice={setNotice} />
+          <StudentForm
+            data={data}
+            onRefresh={onRefresh}
+            profile={profile}
+            setNotice={setNotice}
+          />
         ) : null}
 
         {visibleStudents.length === 0 ? (
-          <EmptyState text="No students found." />
+          <EmptyState
+            text={profile.role === "parent" ? "No children registered yet." : "No students found."}
+          />
         ) : (
           visibleStudents.map((student) => (
             <StudentCard
@@ -77,94 +121,256 @@ export function StudentsScreen({ data, onRefresh, profile, setNotice }: ScreenPr
 function StudentForm({
   data,
   onRefresh,
+  profile,
   setNotice,
-}: {
-  data: AppData;
-  onRefresh: () => void;
-  setNotice: (message: string) => void;
-}) {
+}: ScreenProps) {
+  const { isRTL, translate } = useLanguage();
+  const isParentRegistration = profile.role === "parent";
   const parents = data.profiles.filter(
-    (person) => person.role === "parent" && isUuid(person.id),
+    (person) =>
+      person.role === "parent" &&
+      person.is_active !== false &&
+      isUuid(person.id),
   );
-  const classChoices = data.classes.filter((classRow) => isUuid(classRow.id)).map((classRow) => ({
-    label: classRow.name,
-    value: classRow.id,
-    detail: `${classRow.current_students ?? 0}/${classRow.capacity ?? 0} students`,
-  }));
+  const classChoices = data.classes
+    .filter((classRow) => isUuid(classRow.id))
+    .map((classRow) => ({
+      label: classRow.name,
+      value: classRow.id,
+      detail: `${classRow.current_students ?? 0}/${classRow.capacity ?? 0} students`,
+    }));
   const parentChoices = parents.map((parent) => ({
     label: parent.full_name,
     value: parent.id,
     detail: parent.phone_number ?? "Parent",
   }));
+  const initialParentId = isParentRegistration
+    ? profile.id
+    : parentChoices[0]?.value ?? "";
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [dateOfBirth, setDateOfBirth] = useState("");
   const [gender, setGender] = useState<StudentGender>("male");
-  const [parentId, setParentId] = useState(parentChoices[0]?.value ?? "");
-  const [secondaryParentId, setSecondaryParentId] = useState("");
-  const [classId, setClassId] = useState(classChoices[0]?.value ?? "");
+  const [parentId, setParentId] = useState(initialParentId);
+  const [secondaryParentIds, setSecondaryParentIds] = useState<string[]>([]);
+  const [primaryParentSearch, setPrimaryParentSearch] = useState("");
+  const [secondaryParentSearch, setSecondaryParentSearch] = useState("");
+  const [existingParentIdentifier, setExistingParentIdentifier] = useState("");
+  const [classId, setClassId] = useState("");
+  const [contactDrafts, setContactDrafts] = useState<ContactDraft[]>([]);
+  const [missingParentSuggestion, setMissingParentSuggestion] =
+    useState<MissingParentSuggestion | null>(null);
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const canSubmit =
-    firstName.trim().length > 1 && lastName.trim().length > 1 && isUuid(parentId);
+    firstName.trim().length > 1 &&
+    lastName.trim().length > 1 &&
+    isUuid(parentId);
+  const filterParents = (query: string) => {
+    const normalizedQuery = query.trim().toLowerCase();
+
+    return parentChoices.filter(
+      (choice) =>
+        choice.label.toLowerCase().includes(normalizedQuery) ||
+        choice.detail?.toLowerCase().includes(normalizedQuery),
+    );
+  };
+  const visiblePrimaryChoices = primaryParentSearch.trim()
+    ? filterParents(primaryParentSearch)
+    : parentChoices.filter((choice) => choice.value === parentId);
+  const visibleSecondaryChoices = secondaryParentSearch.trim()
+    ? filterParents(secondaryParentSearch).filter((choice) => choice.value !== parentId)
+    : parentChoices.filter((choice) => secondaryParentIds.includes(choice.value));
+
+  const resetForm = () => {
+    setFirstName("");
+    setLastName("");
+    setDateOfBirth("");
+    setSecondaryParentIds([]);
+    setPrimaryParentSearch("");
+    setSecondaryParentSearch("");
+    setExistingParentIdentifier("");
+    setContactDrafts([]);
+    setNotes("");
+  };
+
+  const updateContactDraft = (
+    contactId: string,
+    field: "email" | "fullName" | "phone",
+    value: string,
+  ) => {
+    setContactDrafts((current) =>
+      current.map((contact) =>
+        contact.id === contactId ? { ...contact, [field]: value } : contact,
+      ),
+    );
+  };
+
+  const handleAddSuggestedContact = () => {
+    if (!missingParentSuggestion) {
+      return;
+    }
+
+    const identifier = missingParentSuggestion.identifier;
+    const normalizedIdentifier = normalizeContactIdentifier(identifier);
+    setContactDrafts((current) => {
+      const alreadyAdded = current.some((contact) =>
+        [contact.email, contact.phone].some(
+          (value) =>
+            Boolean(value.trim()) &&
+            normalizeContactIdentifier(value) === normalizedIdentifier,
+        ),
+      );
+
+      return alreadyAdded ? current : [...current, createContactDraft(identifier)];
+    });
+    setExistingParentIdentifier("");
+    setMissingParentSuggestion(null);
+    setNotice(
+      "The email or phone was added to the contact-only list. Review it, then submit the child registration again.",
+    );
+  };
 
   const handleSubmit = async () => {
+    if (!canSubmit) {
+      setNotice("Enter the child's name and select a valid primary parent.");
+      return;
+    }
+
     setIsSubmitting(true);
+    setMissingParentSuggestion(null);
     setNotice("");
+
+    if (isParentRegistration && existingParentIdentifier.trim()) {
+      const identifier = existingParentIdentifier.trim();
+      const { data: parentExists, error: lookupError } = await supabase.rpc(
+        "active_parent_exists_by_identifier",
+        { target_identifier: identifier },
+      );
+
+      if (lookupError) {
+        setNotice(lookupError.message);
+        setIsSubmitting(false);
+        return;
+      }
+
+      if (!parentExists) {
+        setMissingParentSuggestion({ identifier });
+        setNotice(
+          "No active parent account matched that email or phone. The child was not submitted. You can add that person as a contact-only record below.",
+        );
+        setIsSubmitting(false);
+        return;
+      }
+    }
 
     const { data: createdStudent, error } = await supabase
       .from("students")
       .insert({
-      first_name: firstName.trim(),
-      last_name: lastName.trim(),
-      gender,
-      parent_id: parentId,
-      class_id: nullableUuid(classId),
-      notes: notes.trim() || null,
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        date_of_birth: dateOfBirth.trim() || null,
+        gender,
+        parent_id: parentId,
+        class_id: isParentRegistration ? null : nullableUuid(classId),
+        status: isParentRegistration ? "pending" : "active",
+        notes: notes.trim() || null,
       })
       .select("id")
       .single();
 
     if (error) {
       setNotice(error.message);
-    } else {
-      const links = [
-        {
-          student_id: createdStudent.id,
-          parent_id: parentId,
-          relationship: "Primary parent",
-          is_primary: true,
-        },
-      ];
-
-      if (secondaryParentId && secondaryParentId !== parentId) {
-        links.push({
-          student_id: createdStudent.id,
-          parent_id: secondaryParentId,
-          relationship: "Secondary contact",
-          is_primary: false,
-        });
-      }
-
-      const { error: linkError } = await supabase.from("student_parents").insert(links);
-
-      if (linkError) {
-        setNotice(linkError.message);
-        setIsSubmitting(false);
-        return;
-      }
-
-      setFirstName("");
-      setLastName("");
-      setNotes("");
-      onRefresh();
+      setIsSubmitting(false);
+      return;
     }
 
+    const linkedParentIds = secondaryParentIds.filter((id) => id !== parentId);
+    const links = [
+      {
+        student_id: createdStudent.id,
+        parent_id: parentId,
+        relationship: "Primary parent",
+        is_primary: true,
+      },
+      ...linkedParentIds.map((secondaryParentId) => ({
+        student_id: createdStudent.id,
+        parent_id: secondaryParentId,
+        relationship: "Secondary contact",
+        is_primary: false,
+      })),
+    ];
+    const warnings: string[] = [];
+    const { error: linkError } = await supabase.from("student_parents").insert(links);
+
+    if (linkError) {
+      warnings.push(linkError.message);
+    }
+
+    if (isParentRegistration && existingParentIdentifier.trim()) {
+      const identifier = existingParentIdentifier.trim();
+      const { data: wasLinked, error: identifierError } = await supabase.rpc(
+        "link_secondary_parent_by_identifier",
+        {
+          target_identifier: identifier,
+          target_student_id: createdStudent.id,
+        },
+      );
+
+      if (identifierError) {
+        warnings.push(identifierError.message);
+      } else if (wasLinked === false) {
+        warnings.push(
+          "The secondary parent account became unavailable before it could be linked.",
+        );
+      }
+    }
+
+    const contactRows = contactDrafts
+      .filter((contact) => contact.email.trim() || contact.phone.trim())
+      .map((contact) => ({
+        student_id: createdStudent.id,
+        full_name: contact.fullName.trim() || null,
+        email: contact.email.trim().toLowerCase() || null,
+        phone_number: contact.phone.trim() || null,
+        relationship: "Secondary contact",
+        created_by: profile.id,
+      }));
+
+    if (contactRows.length > 0) {
+      const { error: contactError } = await supabase
+        .from("student_contacts")
+        .insert(contactRows);
+
+      if (contactError) {
+        warnings.push(contactError.message);
+      }
+    }
+
+    resetForm();
+    onRefresh();
+    const messages = [
+      isParentRegistration
+        ? "Child registration submitted for approval."
+        : "Student registered successfully.",
+    ];
+
+    if (warnings.length > 0) {
+      messages.push(`Some contacts could not be added: ${warnings.join(" ")}`);
+    }
+    setNotice(messages.join(" "));
     setIsSubmitting(false);
   };
 
   return (
     <View style={styles.formBox}>
+      {isParentRegistration ? (
+        <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+          {translate("You will be assigned automatically as the primary contact.")}
+        </Text>
+      ) : null}
+
       <View style={styles.fieldRow}>
         <Field label="First name" value={firstName} onChangeText={setFirstName} />
         <Field label="Last name" value={lastName} onChangeText={setLastName} />
@@ -179,34 +385,137 @@ function StudentForm({
         onChange={(value) => setGender(value as StudentGender)}
         value={gender}
       />
-
-      <ChoiceRow
-        choices={parentChoices}
-        emptyText="No parent profiles available."
-        label="Primary parent"
-        onChange={setParentId}
-        value={parentId}
-      />
-      <ChoiceRow
-        choices={[{ label: "None", value: "" }, ...parentChoices]}
-        emptyText="No parent profiles available."
-        label="Secondary contact"
-        onChange={setSecondaryParentId}
-        value={secondaryParentId}
+      <CalendarField
+        label="Date of birth"
+        maxDate={new Date().toISOString().slice(0, 10)}
+        onChange={setDateOfBirth}
+        value={dateOfBirth}
       />
 
-      <ChoiceRow
-        choices={classChoices}
-        emptyText="No classes available."
-        label="Class"
-        onChange={setClassId}
-        value={classId}
+      {isParentRegistration ? (
+        <Field
+          autoCapitalize="none"
+          label="Existing parent email or full phone number"
+          onChangeText={(value) => {
+            setExistingParentIdentifier(value);
+            setMissingParentSuggestion(null);
+          }}
+          placeholder="Optional"
+          value={existingParentIdentifier}
+        />
+      ) : (
+        <>
+          <Field
+            label="Search primary parent"
+            onChangeText={setPrimaryParentSearch}
+            placeholder="Name or full phone number"
+            value={primaryParentSearch}
+          />
+          <ChoiceRow
+            choices={visiblePrimaryChoices}
+            emptyText="Search to find a parent."
+            label="Primary parent"
+            onChange={setParentId}
+            value={parentId}
+          />
+          <Field
+            label="Search additional parents"
+            onChangeText={setSecondaryParentSearch}
+            placeholder="Name or full phone number"
+            value={secondaryParentSearch}
+          />
+          <MultiChoiceRow
+            choices={visibleSecondaryChoices}
+            emptyText="Search to find additional parents."
+            label="Additional parent contacts"
+            onChange={setSecondaryParentIds}
+            values={secondaryParentIds.filter((id) => id !== parentId)}
+          />
+          <ChoiceRow
+            choices={[{ label: "No class", value: "" }, ...classChoices]}
+            emptyText="No classes available."
+            label="Class"
+            onChange={setClassId}
+            value={classId}
+          />
+        </>
+      )}
+
+      {missingParentSuggestion ? (
+        <View style={styles.contactSuggestion}>
+          <InlineNotice message="No active parent account matched that email or phone. The child was not submitted. You can add this person as a contact-only record." />
+          <Text style={[styles.contactIdentifier, isRTL && styles.rtlText]}>
+            {missingParentSuggestion.identifier}
+          </Text>
+          <View style={[styles.contactSuggestionActions, isRTL && styles.rtlRow]}>
+            <SmallButton
+              label="Add as contact only"
+              onPress={handleAddSuggestedContact}
+            />
+            <Pressable
+              accessibilityLabel={translate("Dismiss")}
+              onPress={() => setMissingParentSuggestion(null)}
+              style={styles.contactRemoveButton}
+            >
+              <Ionicons color="#64748b" name="close" size={20} />
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
+      {contactDrafts.map((contact, index) => (
+        <View key={contact.id} style={styles.contactDraft}>
+          <View style={[styles.itemHeader, isRTL && styles.rtlRow]}>
+            <Text style={[styles.fieldLabel, isRTL && styles.rtlText]}>
+              {`${translate("Contact-only person")} ${index + 1}`}
+            </Text>
+            <Pressable
+              accessibilityLabel={translate("Remove contact")}
+              onPress={() =>
+                setContactDrafts((current) =>
+                  current.filter((item) => item.id !== contact.id),
+                )
+              }
+              style={styles.contactRemoveButton}
+            >
+              <Ionicons color="#b42318" name="trash-outline" size={19} />
+            </Pressable>
+          </View>
+          <Field
+            label="Contact full name"
+            onChangeText={(value) => updateContactDraft(contact.id, "fullName", value)}
+            value={contact.fullName}
+          />
+          <Field
+            autoCapitalize="none"
+            keyboardType="email-address"
+            label="Contact email"
+            onChangeText={(value) => updateContactDraft(contact.id, "email", value)}
+            value={contact.email}
+          />
+          <Field
+            keyboardType="phone-pad"
+            label="Contact phone"
+            onChangeText={(value) => updateContactDraft(contact.id, "phone", value)}
+            value={contact.phone}
+          />
+        </View>
+      ))}
+      <SmallButton
+        label="Add contact-only person"
+        onPress={() => setContactDrafts((current) => [...current, createContactDraft()])}
       />
 
       <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
       <PrimaryButton
         disabled={!canSubmit || isSubmitting}
-        label={isSubmitting ? "Saving..." : "Save student"}
+        label={
+          isSubmitting
+            ? "Saving..."
+            : isParentRegistration
+              ? "Submit child registration"
+              : "Save student"
+        }
         onPress={handleSubmit}
       />
     </View>

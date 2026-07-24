@@ -1,5 +1,7 @@
 import type { AppData, Audience, DayOfWeek, GradeType, UserRole } from "../types";
 
+export const schoolName = "مدرسة الفضيل الورثيلاني";
+
 export const emptyData: AppData = {
   profiles: [],
   academicYears: [],
@@ -7,6 +9,7 @@ export const emptyData: AppData = {
   classes: [],
   students: [],
   studentParents: [],
+  studentContacts: [],
   grades: [],
   schedules: [],
   absences: [],

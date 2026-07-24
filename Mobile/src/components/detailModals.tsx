@@ -1,13 +1,34 @@
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 
 import { supabase } from "../lib/supabase";
+import { useLanguage } from "../i18n/LanguageContext";
 import { styles } from "../theme/styles";
-import type { AppData, ClassRow, Grade, Module, Profile, Student, StudentAbsence } from "../types";
-import { Field, PrimaryButton } from "./ui";
+import type {
+  AppData,
+  ClassRow,
+  Grade,
+  GradeType,
+  Module,
+  Profile,
+  Student,
+  StudentAbsence,
+  StudentContact,
+  StudentGender,
+} from "../types";
+import {
+  CalendarField,
+  ChoiceRow,
+  DeleteButton,
+  EditButton,
+  Field,
+  InlineNotice,
+  PrimaryButton,
+} from "./ui";
 import {
   academicYearName,
+  canManageSchool,
   className,
   formatDate,
   profileName,
@@ -25,14 +46,20 @@ type DetailModalProps = {
 };
 
 function DetailModal({ children, onClose, subtitle, title, visible }: DetailModalProps) {
+  const { isRTL, translate } = useLanguage();
+
   return (
     <Modal animationType="fade" transparent visible={visible} onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
         <View style={styles.modalPanel}>
-          <View style={styles.modalHeader}>
+          <View style={[styles.modalHeader, isRTL && styles.rtlRow]}>
             <View style={styles.modalTitleBlock}>
-              <Text style={styles.modalTitle}>{title}</Text>
-              {subtitle ? <Text style={styles.modalSubtitle}>{subtitle}</Text> : null}
+              <Text style={[styles.modalTitle, isRTL && styles.rtlText]}>
+                {translate(title)}
+              </Text>
+              {subtitle ? (
+                <Text style={[styles.modalSubtitle, isRTL && styles.rtlText]}>{subtitle}</Text>
+              ) : null}
             </View>
             <Pressable
               accessibilityLabel="Close details"
@@ -55,44 +82,146 @@ function DetailModal({ children, onClose, subtitle, title, visible }: DetailModa
 }
 
 function DetailSection({ children, title }: { children: ReactNode; title: string }) {
+  const { isRTL, translate } = useLanguage();
+
   return (
     <View style={styles.detailSection}>
-      <Text style={styles.detailSectionTitle}>{title}</Text>
+      <Text style={[styles.detailSectionTitle, isRTL && styles.rtlText]}>
+        {translate(title)}
+      </Text>
       <View style={styles.stackSmall}>{children}</View>
     </View>
   );
 }
 
 function DetailRow({ label, value }: { label: string; value: string }) {
+  const { isRTL, translate } = useLanguage();
+
   return (
-    <View style={styles.detailRow}>
-      <Text style={styles.detailLabel}>{label}</Text>
-      <Text style={styles.detailValue}>{value}</Text>
+    <View style={[styles.detailRow, isRTL && styles.rtlRow]}>
+      <Text style={[styles.detailLabel, isRTL && styles.rtlText]}>{translate(label)}</Text>
+      <Text style={[styles.detailValue, isRTL && styles.rtlText]}>{translate(value)}</Text>
     </View>
   );
 }
 
-function GradeHistoryItem({ data, grade }: { data: AppData; grade: Grade }) {
+function GradeHistoryItem({
+  data,
+  grade,
+  onDelete,
+  onUpdated,
+  setNotice,
+}: {
+  data: AppData;
+  grade: Grade;
+  onDelete?: () => Promise<boolean>;
+  onUpdated?: () => void;
+  setNotice?: (message: string) => void;
+}) {
+  const { isRTL, translate } = useLanguage();
+  const [isEditing, setIsEditing] = useState(false);
+  const [gradeType, setGradeType] = useState<GradeType>(grade.grade_type);
+  const [score, setScore] = useState(grade.score);
+  const [maxScoreInput, setMaxScoreInput] = useState(
+    grade.max_score ? String(grade.max_score) : "",
+  );
+  const [notes, setNotes] = useState(grade.notes ?? "");
+  const [isSaving, setIsSaving] = useState(false);
   const moduleRow = data.modules.find((item) => item.id === grade.module_id);
   const student = data.students.find((item) => item.id === grade.student_id);
-  const maxScore = grade.max_score ? ` / ${grade.max_score}` : "";
+  const maxScoreSuffix = grade.max_score ? ` / ${grade.max_score}` : "";
   const title = moduleRow?.name ?? className(data, grade.class_id);
+
+  const handleSave = async () => {
+    if (!setNotice) {
+      return;
+    }
+
+    setIsSaving(true);
+    const { error } = await supabase
+      .from("grades")
+      .update({
+        grade_type: gradeType,
+        score: score.trim(),
+        max_score: maxScoreInput.trim() ? Number(maxScoreInput) : null,
+        notes: notes.trim() || null,
+      })
+      .eq("id", grade.id);
+
+    if (error) {
+      setNotice(error.message);
+      setIsSaving(false);
+      return;
+    }
+
+    setNotice("Grade updated.");
+    setIsEditing(false);
+    onUpdated?.();
+    setIsSaving(false);
+  };
 
   return (
     <View style={styles.detailListItem}>
       <View style={styles.itemHeader}>
-        <Text style={styles.itemTitle}>{title}</Text>
+        <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>{title}</Text>
         <Text style={styles.scoreText}>
           {grade.score}
-          {maxScore}
+          {maxScoreSuffix}
         </Text>
       </View>
-      <Text style={styles.itemMeta}>
-        {titleCase(grade.grade_type)} - {className(data, grade.class_id)} -{" "}
+      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+        {translate(titleCase(grade.grade_type))} - {className(data, grade.class_id)} -{" "}
         {formatDate(grade.evaluation_date)}
       </Text>
-      {student ? <Text style={styles.itemMeta}>Student: {studentName(student)}</Text> : null}
-      {grade.notes ? <Text style={styles.itemBody}>{grade.notes}</Text> : null}
+      {student ? (
+        <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+          {translate("Student")}: {studentName(student)}
+        </Text>
+      ) : null}
+      {grade.notes ? (
+        <Text style={[styles.itemBody, isRTL && styles.rtlText]}>{grade.notes}</Text>
+      ) : null}
+      {onDelete ? (
+        <View style={styles.recordActions}>
+          <EditButton
+            label="Modify grade"
+            onPress={() => setIsEditing((current) => !current)}
+          />
+          <DeleteButton
+            confirmMessage="This grade will be permanently deleted."
+            label="Delete grade"
+            onConfirm={onDelete}
+          />
+        </View>
+      ) : null}
+      {isEditing ? (
+        <View style={styles.contactDraft}>
+          <ChoiceRow
+            choices={[
+              { label: "Quiz", value: "quiz" },
+              { label: "Exam", value: "exam" },
+              { label: "Participation", value: "participation" },
+              { label: "Assignment", value: "assignment" },
+            ]}
+            label="Grade type"
+            onChange={(value) => setGradeType(value as GradeType)}
+            value={gradeType}
+          />
+          <Field label="Score or Quran position" onChangeText={setScore} value={score} />
+          <Field
+            keyboardType="decimal-pad"
+            label="Max score"
+            onChangeText={setMaxScoreInput}
+            value={maxScoreInput}
+          />
+          <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
+          <PrimaryButton
+            disabled={isSaving || !score.trim()}
+            label={isSaving ? "Saving..." : "Save changes"}
+            onPress={handleSave}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -104,19 +233,94 @@ function todayIsoDate() {
 function AbsenceHistoryItem({
   absence,
   data,
+  onDelete,
+  onUpdated,
+  setNotice,
 }: {
   absence: StudentAbsence;
   data: AppData;
+  onDelete?: () => Promise<boolean>;
+  onUpdated?: () => void;
+  setNotice?: (message: string) => void;
 }) {
+  const { isRTL, translate } = useLanguage();
+  const [isEditing, setIsEditing] = useState(false);
+  const [absenceDate, setAbsenceDate] = useState(absence.absence_date);
+  const [notes, setNotes] = useState(absence.notes ?? "");
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSave = async () => {
+    if (!setNotice) {
+      return;
+    }
+
+    setIsSaving(true);
+    const { error } = await supabase
+      .from("student_absences")
+      .update({
+        absence_date: absenceDate,
+        notes: notes.trim() || null,
+      })
+      .eq("id", absence.id);
+
+    if (error) {
+      setNotice(error.message);
+      setIsSaving(false);
+      return;
+    }
+
+    setNotice("Absence updated.");
+    setIsEditing(false);
+    onUpdated?.();
+    setIsSaving(false);
+  };
+
   return (
     <View style={styles.detailListItem}>
       <View style={styles.itemHeader}>
         <Text style={styles.itemTitle}>{formatDate(absence.absence_date)}</Text>
-        <Text style={styles.badgeText}>Absent</Text>
+        <Text style={[styles.badgeText, isRTL && styles.rtlText]}>
+          {translate("Absent")}
+        </Text>
       </View>
-      <Text style={styles.itemMeta}>Class: {className(data, absence.class_id)}</Text>
-      <Text style={styles.itemMeta}>Marked by: {profileName(data, absence.teacher_id)}</Text>
-      {absence.notes ? <Text style={styles.itemBody}>{absence.notes}</Text> : null}
+      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+        {translate("Class")}: {className(data, absence.class_id)}
+      </Text>
+      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+        {translate("Marked by")}: {profileName(data, absence.teacher_id)}
+      </Text>
+      {absence.notes ? (
+        <Text style={[styles.itemBody, isRTL && styles.rtlText]}>{absence.notes}</Text>
+      ) : null}
+      {onDelete ? (
+        <View style={styles.recordActions}>
+          <EditButton
+            label="Modify absence"
+            onPress={() => setIsEditing((current) => !current)}
+          />
+          <DeleteButton
+            confirmMessage="This absence record will be permanently deleted."
+            label="Delete absence"
+            onConfirm={onDelete}
+          />
+        </View>
+      ) : null}
+      {isEditing ? (
+        <View style={styles.contactDraft}>
+          <CalendarField
+            label="Absence date"
+            maxDate={new Date().toISOString().slice(0, 10)}
+            onChange={setAbsenceDate}
+            value={absenceDate}
+          />
+          <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
+          <PrimaryButton
+            disabled={isSaving}
+            label={isSaving ? "Saving..." : "Save changes"}
+            onPress={handleSave}
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -182,6 +386,465 @@ function AbsenceForm({
   );
 }
 
+function StudentManagementControls({
+  data,
+  needsApproval,
+  onCompleted,
+  setNotice,
+  student,
+}: {
+  data: AppData;
+  needsApproval: boolean;
+  onCompleted: () => void;
+  setNotice: (message: string) => void;
+  student: Student;
+}) {
+  const [classId, setClassId] = useState(student.class_id ?? "");
+  const [activeAction, setActiveAction] = useState<"approve" | "class" | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
+  const classChoices = [
+    { label: "No class", value: "" },
+    ...data.classes.map((classRow) => ({
+      label: classRow.name,
+      value: classRow.id,
+      detail: profileName(data, classRow.teacher_id),
+    })),
+  ];
+
+  const handleClassChange = async () => {
+    setActiveAction("class");
+    setErrorMessage("");
+    setNotice("");
+
+    const { error } = await supabase
+      .from("students")
+      .update({ class_id: classId || null })
+      .eq("id", student.id);
+
+    if (error) {
+      setErrorMessage(error.message);
+      setActiveAction(null);
+      return;
+    }
+
+    setNotice("Class assignment updated.");
+    onCompleted();
+  };
+
+  const handleApproval = async () => {
+    setActiveAction("approve");
+    setErrorMessage("");
+    setNotice("");
+
+    const { error } = await supabase.rpc("approve_child_registration", {
+      target_student_id: student.id,
+    });
+
+    if (error) {
+      setErrorMessage(error.message);
+      setActiveAction(null);
+      return;
+    }
+
+    setNotice("Child registration approved.");
+    onCompleted();
+  };
+
+  return (
+    <>
+      {errorMessage ? <InlineNotice message={errorMessage} tone="danger" /> : null}
+
+      {needsApproval ? (
+        <DetailSection title="Registration approval">
+          <PrimaryButton
+            disabled={activeAction !== null}
+            label={activeAction === "approve" ? "Approving..." : "Approve child registration"}
+            onPress={handleApproval}
+          />
+        </DetailSection>
+      ) : null}
+
+      <DetailSection title="Change class">
+        <ChoiceRow
+          choices={classChoices}
+          label="Class"
+          onChange={setClassId}
+          value={classId}
+        />
+        <PrimaryButton
+          disabled={activeAction !== null || classId === (student.class_id ?? "")}
+          label={activeAction === "class" ? "Saving..." : "Save class assignment"}
+          onPress={handleClassChange}
+        />
+      </DetailSection>
+
+    </>
+  );
+}
+
+function StudentProfileEditForm({
+  onSaved,
+  setNotice,
+  student,
+}: {
+  onSaved: () => void;
+  setNotice: (message: string) => void;
+  student: Student;
+}) {
+  const [firstName, setFirstName] = useState(student.first_name);
+  const [lastName, setLastName] = useState(student.last_name);
+  const [dateOfBirth, setDateOfBirth] = useState(student.date_of_birth ?? "");
+  const [gender, setGender] = useState<StudentGender>(student.gender ?? "male");
+  const [notes, setNotes] = useState(student.notes ?? "");
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    setNotice("");
+    const { error } = await supabase
+      .from("students")
+      .update({
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        date_of_birth: dateOfBirth || null,
+        gender,
+        notes: notes.trim() || null,
+      })
+      .eq("id", student.id);
+
+    if (error) {
+      setNotice(error.message);
+      setIsSaving(false);
+      return;
+    }
+
+    setNotice("Student updated.");
+    onSaved();
+    setIsSaving(false);
+  };
+
+  return (
+    <View style={styles.formBox}>
+      <View style={styles.fieldRow}>
+        <Field label="First name" onChangeText={setFirstName} value={firstName} />
+        <Field label="Last name" onChangeText={setLastName} value={lastName} />
+      </View>
+      <ChoiceRow
+        choices={[
+          { label: "Male", value: "male" },
+          { label: "Female", value: "female" },
+        ]}
+        label="Gender"
+        onChange={(value) => setGender(value as StudentGender)}
+        value={gender}
+      />
+      <CalendarField
+        label="Date of birth"
+        maxDate={new Date().toISOString().slice(0, 10)}
+        onChange={setDateOfBirth}
+        value={dateOfBirth}
+      />
+      <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
+      <PrimaryButton
+        disabled={
+          isSaving || firstName.trim().length < 2 || lastName.trim().length < 2
+        }
+        label={isSaving ? "Saving..." : "Save changes"}
+        onPress={handleSave}
+      />
+    </View>
+  );
+}
+
+function ContactEditForm({
+  contact,
+  onSaved,
+  setNotice,
+}: {
+  contact: StudentContact;
+  onSaved: () => void;
+  setNotice: (message: string) => void;
+}) {
+  const [fullName, setFullName] = useState(contact.full_name ?? "");
+  const [email, setEmail] = useState(contact.email ?? "");
+  const [phone, setPhone] = useState(contact.phone_number ?? "");
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSave = async () => {
+    if (!email.trim() && !phone.trim()) {
+      setNotice("Enter a contact email or phone.");
+      return;
+    }
+
+    setIsSaving(true);
+    const { error } = await supabase.rpc("update_student_contact", {
+      target_contact_id: contact.id,
+      target_email: email.trim().toLowerCase() || null,
+      target_full_name: fullName.trim() || null,
+      target_phone_number: phone.trim() || null,
+    });
+
+    if (error) {
+      setNotice(error.message);
+      setIsSaving(false);
+      return;
+    }
+
+    setNotice("Contact updated.");
+    onSaved();
+    setIsSaving(false);
+  };
+
+  return (
+    <View style={styles.contactDraft}>
+      <Field label="Contact full name" onChangeText={setFullName} value={fullName} />
+      <Field
+        autoCapitalize="none"
+        keyboardType="email-address"
+        label="Contact email"
+        onChangeText={setEmail}
+        value={email}
+      />
+      <Field
+        keyboardType="phone-pad"
+        label="Contact phone"
+        onChangeText={setPhone}
+        value={phone}
+      />
+      <PrimaryButton
+        disabled={isSaving}
+        label={isSaving ? "Saving..." : "Save changes"}
+        onPress={handleSave}
+      />
+    </View>
+  );
+}
+
+function ContactManagementForm({
+  data,
+  isManager,
+  onSaved,
+  setNotice,
+  student,
+}: {
+  data: AppData;
+  isManager: boolean;
+  onSaved: () => void;
+  setNotice: (message: string) => void;
+  student: Student;
+}) {
+  const { isRTL, translate } = useLanguage();
+  const [isOpen, setIsOpen] = useState(false);
+  const [identifier, setIdentifier] = useState("");
+  const [parentSearch, setParentSearch] = useState("");
+  const [selectedParentId, setSelectedParentId] = useState("");
+  const [showContactOnly, setShowContactOnly] = useState(false);
+  const [contactName, setContactName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const linkedParentIds = studentParentIds(data, student);
+  const availableParents = data.profiles.filter(
+    (person) =>
+      person.role === "parent" &&
+      person.is_active !== false &&
+      !linkedParentIds.includes(person.id),
+  );
+  const normalizedSearch = parentSearch.trim().toLowerCase();
+  const parentChoices = availableParents
+    .filter(
+      (person) =>
+        normalizedSearch &&
+        (person.full_name.toLowerCase().includes(normalizedSearch) ||
+          person.phone_number?.toLowerCase().includes(normalizedSearch)),
+    )
+    .map((person) => ({
+      detail: person.phone_number ?? "Parent",
+      label: person.full_name,
+      value: person.id,
+    }));
+
+  useEffect(() => {
+    setIsOpen(false);
+    setIdentifier("");
+    setParentSearch("");
+    setSelectedParentId("");
+    setShowContactOnly(false);
+    setContactName("");
+    setContactEmail("");
+    setContactPhone("");
+  }, [student.id]);
+
+  const handleLinkedParent = async () => {
+    if (isManager && !selectedParentId) {
+      setNotice("Search for and select a parent.");
+      return;
+    }
+
+    if (!isManager && !identifier.trim()) {
+      setNotice("Enter the parent's email or full phone number.");
+      return;
+    }
+
+    setIsSaving(true);
+    setNotice("");
+    const request = isManager
+      ? supabase.rpc("add_student_parent_contact", {
+          target_parent_id: selectedParentId,
+          target_student_id: student.id,
+        })
+      : supabase.rpc("link_secondary_parent_by_identifier", {
+          target_identifier: identifier.trim(),
+          target_student_id: student.id,
+        });
+    const { data: wasLinked, error } = await request;
+
+    if (error) {
+      setNotice(error.message);
+      setIsSaving(false);
+      return;
+    }
+
+    if (!isManager && wasLinked === false) {
+      const missingIdentifier = identifier.trim();
+      setContactEmail(missingIdentifier.includes("@") ? missingIdentifier : "");
+      setContactPhone(missingIdentifier.includes("@") ? "" : missingIdentifier);
+      setShowContactOnly(true);
+      setNotice(
+        "No active parent account matched that email or phone. You can add that person as a contact-only record below.",
+      );
+      setIsSaving(false);
+      return;
+    }
+
+    setIdentifier("");
+    setParentSearch("");
+    setSelectedParentId("");
+    setNotice("Parent contact added.");
+    onSaved();
+    setIsSaving(false);
+  };
+
+  const handleContactOnly = async () => {
+    if (!contactEmail.trim() && !contactPhone.trim()) {
+      setNotice("Enter a contact email or phone.");
+      return;
+    }
+
+    setIsSaving(true);
+    setNotice("");
+    const { error } = await supabase.rpc("add_student_contact", {
+      target_email: contactEmail.trim().toLowerCase() || null,
+      target_full_name: contactName.trim() || null,
+      target_phone_number: contactPhone.trim() || null,
+      target_student_id: student.id,
+    });
+
+    if (error) {
+      setNotice(error.message);
+      setIsSaving(false);
+      return;
+    }
+
+    setContactName("");
+    setContactEmail("");
+    setContactPhone("");
+    setShowContactOnly(false);
+    setNotice("Contact added.");
+    onSaved();
+    setIsSaving(false);
+  };
+
+  if (!isOpen) {
+    return <PrimaryButton label="Add contact" onPress={() => setIsOpen(true)} />;
+  }
+
+  return (
+    <View style={styles.formBox}>
+      {isManager ? (
+        <>
+          <Field
+            label="Search parent profiles"
+            onChangeText={(value) => {
+              setParentSearch(value);
+              setSelectedParentId("");
+            }}
+            placeholder="Name or full phone number"
+            value={parentSearch}
+          />
+          {parentChoices.length > 0 ? (
+            <ChoiceRow
+              choices={parentChoices}
+              label="Parent account"
+              onChange={setSelectedParentId}
+              value={selectedParentId}
+            />
+          ) : (
+            <Text style={[styles.emptyText, isRTL && styles.rtlText]}>
+              {translate(
+                normalizedSearch
+                  ? "No matching parent profiles."
+                  : "Search to find a parent.",
+              )}
+            </Text>
+          )}
+        </>
+      ) : (
+        <Field
+          autoCapitalize="none"
+          label="Parent email or full phone number"
+          onChangeText={setIdentifier}
+          value={identifier}
+        />
+      )}
+      <PrimaryButton
+        disabled={
+          isSaving || (isManager ? !selectedParentId : !identifier.trim())
+        }
+        label={isSaving ? "Adding..." : "Add parent account"}
+        onPress={handleLinkedParent}
+      />
+      <PrimaryButton
+        disabled={isSaving}
+        label={showContactOnly ? "Hide contact-only form" : "Add contact-only person"}
+        onPress={() => setShowContactOnly((current) => !current)}
+      />
+      {showContactOnly ? (
+        <View style={styles.contactDraft}>
+          <Field
+            label="Contact full name"
+            onChangeText={setContactName}
+            value={contactName}
+          />
+          <Field
+            autoCapitalize="none"
+            keyboardType="email-address"
+            label="Contact email"
+            onChangeText={setContactEmail}
+            value={contactEmail}
+          />
+          <Field
+            keyboardType="phone-pad"
+            label="Contact phone"
+            onChangeText={setContactPhone}
+            value={contactPhone}
+          />
+          <PrimaryButton
+            disabled={isSaving || (!contactEmail.trim() && !contactPhone.trim())}
+            label={isSaving ? "Adding..." : "Save contact"}
+            onPress={handleContactOnly}
+          />
+        </View>
+      ) : null}
+      <PrimaryButton
+        disabled={isSaving}
+        label="Cancel"
+        onPress={() => setIsOpen(false)}
+      />
+    </View>
+  );
+}
+
 export function StudentDetailModal({
   data,
   onRefresh,
@@ -197,10 +860,20 @@ export function StudentDetailModal({
   setNotice: (message: string) => void;
   student: Student | null;
 }) {
+  const { isRTL, translate } = useLanguage();
+  const [isEditingStudent, setIsEditingStudent] = useState(false);
+  const [editingContactId, setEditingContactId] = useState<string | null>(null);
+  useEffect(() => {
+    setIsEditingStudent(false);
+    setEditingContactId(null);
+  }, [student?.id]);
   const parents = student
     ? studentParentIds(data, student)
         .map((parentId) => data.profiles.find((person) => person.id === parentId))
         .filter((person): person is Profile => Boolean(person))
+    : [];
+  const standaloneContacts = student
+    ? data.studentContacts.filter((contact) => contact.student_id === student.id)
     : [];
   const classRow = student
     ? data.classes.find((item) => item.id === student.class_id)
@@ -216,6 +889,13 @@ export function StudentDetailModal({
     (profile.role === "director" ||
       profile.role === "admin" ||
       (profile.role === "teacher" && classRow?.teacher_id === profile.id));
+  const canManage = canManageSchool(profile.role);
+  const canEditStudent =
+    canManage || (profile.role === "parent" && student?.parent_id === profile.id);
+  const canManageContacts = canEditStudent;
+  const linkedParentCount = student ? studentParentIds(data, student).length : 0;
+  const contactCount = linkedParentCount + standaloneContacts.length;
+  const needsApproval = student?.status === "pending";
 
   return (
     <DetailModal
@@ -226,6 +906,60 @@ export function StudentDetailModal({
     >
       {student ? (
         <>
+          {canEditStudent ? (
+            <View style={styles.recordActions}>
+              <EditButton
+                label="Modify student"
+                onPress={() => setIsEditingStudent((current) => !current)}
+              />
+              <DeleteButton
+                confirmMessage="This student will be permanently deleted. Linked records configured for cascading deletion will also be removed."
+                label="Delete student"
+                onConfirm={async () => {
+                  const { error } = await supabase
+                    .from("students")
+                    .delete()
+                    .eq("id", student.id);
+
+                  if (error) {
+                    setNotice(error.message);
+                    return false;
+                  }
+
+                  setNotice("Student deleted.");
+                  onClose();
+                  onRefresh();
+                  return true;
+                }}
+              />
+            </View>
+          ) : null}
+
+          {isEditingStudent && canEditStudent ? (
+            <StudentProfileEditForm
+              onSaved={() => {
+                setIsEditingStudent(false);
+                onClose();
+                onRefresh();
+              }}
+              setNotice={setNotice}
+              student={student}
+            />
+          ) : null}
+
+          {canManage ? (
+            <StudentManagementControls
+              data={data}
+              needsApproval={needsApproval}
+              onCompleted={() => {
+                onClose();
+                onRefresh();
+              }}
+              setNotice={setNotice}
+              student={student}
+            />
+          ) : null}
+
           <DetailSection title="Student information">
             <DetailRow label="Status" value={titleCase(student.status ?? "active")} />
             <DetailRow label="Gender" value={titleCase(student.gender ?? "unknown")} />
@@ -236,34 +970,182 @@ export function StudentDetailModal({
           </DetailSection>
 
           <DetailSection title="Parent information">
-            {parents.length === 0 ? (
-              <Text style={styles.emptyText}>No parent contacts found.</Text>
+            {canManageContacts ? (
+              <>
+                <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                  {translate("At least one contact must remain for every child.")}
+                </Text>
+                <ContactManagementForm
+                  data={data}
+                  isManager={canManage}
+                  onSaved={onRefresh}
+                  setNotice={setNotice}
+                  student={student}
+                />
+              </>
+            ) : null}
+            {parents.length === 0 && standaloneContacts.length === 0 ? (
+              <Text style={styles.emptyText}>{translate("No parent contacts found.")}</Text>
             ) : (
-              parents.map((parent, index) => (
-                <View key={parent.id} style={styles.detailListItem}>
-                  <View style={styles.itemHeader}>
-                    <Text style={styles.itemTitle}>{parent.full_name}</Text>
-                    <Text style={styles.badgeText}>
-                      {index === 0 ? "Primary" : "Secondary"}
-                    </Text>
+              <>
+                {parents.map((parent) => {
+                  const link = data.studentParents.find(
+                    (item) =>
+                      item.student_id === student.id && item.parent_id === parent.id,
+                  );
+                  const isPrimary = parent.id === student.parent_id || link?.is_primary;
+                  const canRemoveParent =
+                    canManageContacts &&
+                    contactCount > 1 &&
+                    !(!canManage && isPrimary) &&
+                    !(isPrimary && linkedParentCount < 2);
+
+                  return (
+                    <View key={parent.id} style={styles.detailListItem}>
+                      <View style={styles.itemHeader}>
+                        <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>
+                          {parent.full_name}
+                        </Text>
+                        <Text style={[styles.badgeText, isRTL && styles.rtlText]}>
+                          {translate(isPrimary ? "Primary" : "Secondary")}
+                        </Text>
+                      </View>
+                      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                        {translate("Phone")}: {parent.phone_number ?? translate("No phone")}
+                      </Text>
+                      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                        {translate("Account")}:{" "}
+                        {translate(parent.is_active === false ? "Inactive" : "Active")}
+                      </Text>
+                      {canManageContacts ? (
+                        <View style={styles.recordActions}>
+                          <DeleteButton
+                            confirmMessage="This parent contact will be removed from the child."
+                            disabled={!canRemoveParent}
+                            label="Delete contact"
+                            onConfirm={async () => {
+                              const { error } = await supabase.rpc(
+                                "remove_student_parent_contact",
+                                {
+                                  target_parent_id: parent.id,
+                                  target_student_id: student.id,
+                                },
+                              );
+
+                              if (error) {
+                                setNotice(error.message);
+                                return false;
+                              }
+
+                              setNotice("Contact deleted.");
+                              onRefresh();
+                              return true;
+                            }}
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
+                {standaloneContacts.map((contact) => (
+                  <View key={contact.id} style={styles.detailListItem}>
+                    <View style={styles.itemHeader}>
+                      <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>
+                        {contact.full_name || translate("Secondary contact")}
+                      </Text>
+                      <Text style={[styles.badgeText, isRTL && styles.rtlText]}>
+                        {translate("Contact only")}
+                      </Text>
+                    </View>
+                    {contact.email ? (
+                      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                        {translate("Email")}: {contact.email}
+                      </Text>
+                    ) : null}
+                    {contact.phone_number ? (
+                      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                        {translate("Phone")}: {contact.phone_number}
+                      </Text>
+                    ) : null}
+                    {canManageContacts ? (
+                      <View style={styles.recordActions}>
+                        <EditButton
+                          label="Modify contact"
+                          onPress={() =>
+                            setEditingContactId((current) =>
+                              current === contact.id ? null : contact.id,
+                            )
+                          }
+                        />
+                        <DeleteButton
+                          confirmMessage="This contact will be permanently deleted."
+                          disabled={contactCount <= 1}
+                          label="Delete contact"
+                          onConfirm={async () => {
+                            const { error } = await supabase.rpc(
+                              "remove_student_contact",
+                              { target_contact_id: contact.id },
+                            );
+
+                            if (error) {
+                              setNotice(error.message);
+                              return false;
+                            }
+
+                            setNotice("Contact deleted.");
+                            onRefresh();
+                            return true;
+                          }}
+                        />
+                      </View>
+                    ) : null}
+                    {canManageContacts && editingContactId === contact.id ? (
+                      <ContactEditForm
+                        contact={contact}
+                        onSaved={() => {
+                          setEditingContactId(null);
+                          onRefresh();
+                        }}
+                        setNotice={setNotice}
+                      />
+                    ) : null}
                   </View>
-                  <Text style={styles.itemMeta}>
-                    Phone: {parent.phone_number ?? "No phone"}
-                  </Text>
-                  <Text style={styles.itemMeta}>
-                    Account: {parent.is_active === false ? "Inactive" : "Active"}
-                  </Text>
-                </View>
-              ))
+                ))}
+              </>
             )}
           </DetailSection>
 
           <DetailSection title="Grade history">
             {grades.length === 0 ? (
-              <Text style={styles.emptyText}>No grades recorded.</Text>
+              <Text style={styles.emptyText}>{translate("No grades recorded.")}</Text>
             ) : (
               grades.map((grade) => (
-                <GradeHistoryItem data={data} grade={grade} key={grade.id} />
+                <GradeHistoryItem
+                  data={data}
+                  grade={grade}
+                  key={grade.id}
+                  onDelete={
+                    canManage
+                      ? async () => {
+                          const { error } = await supabase
+                            .from("grades")
+                            .delete()
+                            .eq("id", grade.id);
+
+                          if (error) {
+                            setNotice(error.message);
+                            return false;
+                          }
+
+                          setNotice("Grade deleted.");
+                          onRefresh();
+                          return true;
+                        }
+                      : undefined
+                  }
+                  onUpdated={onRefresh}
+                  setNotice={canManage ? setNotice : undefined}
+                />
               ))
             )}
           </DetailSection>
@@ -281,10 +1163,35 @@ export function StudentDetailModal({
 
           <DetailSection title="Attendance history">
             {absences.length === 0 ? (
-              <Text style={styles.emptyText}>No absences recorded.</Text>
+              <Text style={styles.emptyText}>{translate("No absences recorded.")}</Text>
             ) : (
               absences.map((absence) => (
-                <AbsenceHistoryItem absence={absence} data={data} key={absence.id} />
+                <AbsenceHistoryItem
+                  absence={absence}
+                  data={data}
+                  key={absence.id}
+                  onUpdated={onRefresh}
+                  onDelete={
+                    canManage
+                      ? async () => {
+                          const { error } = await supabase
+                            .from("student_absences")
+                            .delete()
+                            .eq("id", absence.id);
+
+                          if (error) {
+                            setNotice(error.message);
+                            return false;
+                          }
+
+                          setNotice("Absence deleted.");
+                          onRefresh();
+                          return true;
+                        }
+                      : undefined
+                  }
+                  setNotice={canManage ? setNotice : undefined}
+                />
               ))
             )}
           </DetailSection>
@@ -298,11 +1205,20 @@ export function ClassDetailModal({
   classRow,
   data,
   onClose,
+  onEdit,
+  onRefresh,
+  profile,
+  setNotice,
 }: {
   classRow: ClassRow | null;
   data: AppData;
   onClose: () => void;
+  onEdit: () => void;
+  onRefresh: () => void;
+  profile: Profile;
+  setNotice: (message: string) => void;
 }) {
+  const { translate } = useLanguage();
   const students = classRow
     ? data.students.filter((student) => student.class_id === classRow.id)
     : [];
@@ -319,6 +1235,32 @@ export function ClassDetailModal({
     >
       {classRow ? (
         <>
+          {canManageSchool(profile.role) ? (
+            <View style={styles.recordActions}>
+              <EditButton label="Modify class" onPress={onEdit} />
+              <DeleteButton
+                confirmMessage="This class and its linked schedules will be permanently deleted. Deletion may be blocked while students or grades are assigned."
+                label="Delete class"
+                onConfirm={async () => {
+                  const { error } = await supabase
+                    .from("classes")
+                    .delete()
+                    .eq("id", classRow.id);
+
+                  if (error) {
+                    setNotice(error.message);
+                    return false;
+                  }
+
+                  setNotice("Class deleted.");
+                  onClose();
+                  onRefresh();
+                  return true;
+                }}
+              />
+            </View>
+          ) : null}
+
           <DetailSection title="Class information">
             <DetailRow label="Teacher" value={profileName(data, classRow.teacher_id)} />
             <DetailRow
@@ -336,7 +1278,7 @@ export function ClassDetailModal({
 
           <DetailSection title="Roster">
             {students.length === 0 ? (
-              <Text style={styles.emptyText}>No students assigned.</Text>
+              <Text style={styles.emptyText}>{translate("No students assigned.")}</Text>
             ) : (
               students.map((student) => (
                 <DetailRow
@@ -352,13 +1294,14 @@ export function ClassDetailModal({
 
           <DetailSection title="Recent grades">
             {grades.length === 0 ? (
-              <Text style={styles.emptyText}>No grades recorded.</Text>
+              <Text style={styles.emptyText}>{translate("No grades recorded.")}</Text>
             ) : (
               grades.map((grade) => (
                 <GradeHistoryItem data={data} grade={grade} key={grade.id} />
               ))
             )}
           </DetailSection>
+
         </>
       ) : null}
     </DetailModal>
@@ -374,6 +1317,7 @@ export function ModuleDetailModal({
   moduleRow: Module | null;
   onClose: () => void;
 }) {
+  const { translate } = useLanguage();
   const grades = moduleRow
     ? data.grades.filter((grade) => grade.module_id === moduleRow.id)
     : [];
@@ -399,7 +1343,7 @@ export function ModuleDetailModal({
 
           <DetailSection title="Recent grades">
             {grades.length === 0 ? (
-              <Text style={styles.emptyText}>No grades recorded.</Text>
+              <Text style={styles.emptyText}>{translate("No grades recorded.")}</Text>
             ) : (
               grades.slice(0, 10).map((grade) => (
                 <GradeHistoryItem data={data} grade={grade} key={grade.id} />

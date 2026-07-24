@@ -27,6 +27,7 @@ type ScreenProps = {
 export function ClassesScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
   const [selectedClass, setSelectedClass] = useState<ClassRow | null>(null);
+  const [editingClass, setEditingClass] = useState<ClassRow | null>(null);
 
   return (
     <View style={styles.stack}>
@@ -34,6 +35,14 @@ export function ClassesScreen({ data, onRefresh, profile, setNotice }: ScreenPro
         classRow={selectedClass}
         data={data}
         onClose={() => setSelectedClass(null)}
+        onEdit={() => {
+          setEditingClass(selectedClass);
+          setSelectedClass(null);
+          setShowForm(true);
+        }}
+        onRefresh={onRefresh}
+        profile={profile}
+        setNotice={setNotice}
       />
       <Section
         title="Classes"
@@ -41,13 +50,26 @@ export function ClassesScreen({ data, onRefresh, profile, setNotice }: ScreenPro
           canManageSchool(profile.role) ? (
             <SmallButton
               label={showForm ? "Close" : "New class"}
-              onPress={() => setShowForm((value) => !value)}
+              onPress={() => {
+                setEditingClass(null);
+                setShowForm((value) => !value);
+              }}
             />
           ) : undefined
         }
       >
         {showForm ? (
-          <ClassForm data={data} onRefresh={onRefresh} setNotice={setNotice} />
+          <ClassForm
+            data={data}
+            editingClass={editingClass}
+            key={editingClass?.id ?? "new-class"}
+            onCancel={() => {
+              setEditingClass(null);
+              setShowForm(false);
+            }}
+            onRefresh={onRefresh}
+            setNotice={setNotice}
+          />
         ) : null}
 
         {data.classes.length === 0 ? (
@@ -69,10 +91,14 @@ export function ClassesScreen({ data, onRefresh, profile, setNotice }: ScreenPro
 
 function ClassForm({
   data,
+  editingClass,
+  onCancel,
   onRefresh,
   setNotice,
 }: {
   data: AppData;
+  editingClass: ClassRow | null;
+  onCancel: () => void;
   onRefresh: () => void;
   setNotice: (message: string) => void;
 }) {
@@ -92,30 +118,38 @@ function ClassForm({
     value: year.id,
     detail: year.is_active ? "Active year" : "Academic year",
   }));
-  const [name, setName] = useState("");
-  const [capacity, setCapacity] = useState("30");
-  const [description, setDescription] = useState("");
-  const [teacherId, setTeacherId] = useState(teacherChoices[0]?.value ?? "");
-  const [academicYearId, setAcademicYearId] = useState(activeYear?.id ?? "");
+  const [name, setName] = useState(editingClass?.name ?? "");
+  const [capacity, setCapacity] = useState(String(editingClass?.capacity ?? 30));
+  const [description, setDescription] = useState(editingClass?.description ?? "");
+  const [teacherId, setTeacherId] = useState(
+    editingClass?.teacher_id ?? teacherChoices[0]?.value ?? "",
+  );
+  const [academicYearId, setAcademicYearId] = useState(
+    editingClass?.academic_year_id ?? activeYear?.id ?? "",
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async () => {
     setIsSubmitting(true);
     setNotice("");
 
-    const { error } = await supabase.from("classes").insert({
+    const payload = {
       name: name.trim(),
       capacity: Number.parseInt(capacity, 10) || 30,
       description: description.trim() || null,
       teacher_id: nullableUuid(teacherId),
       academic_year_id: nullableUuid(academicYearId),
-    });
+    };
+    const request = editingClass
+      ? supabase.from("classes").update(payload).eq("id", editingClass.id)
+      : supabase.from("classes").insert(payload);
+    const { error } = await request;
 
     if (error) {
       setNotice(error.message);
     } else {
-      setName("");
-      setDescription("");
+      setNotice(editingClass ? "Class updated." : "Class created.");
+      onCancel();
       onRefresh();
     }
 
@@ -153,7 +187,7 @@ function ClassForm({
       />
       <PrimaryButton
         disabled={name.trim().length < 2 || isSubmitting}
-        label={isSubmitting ? "Saving..." : "Save class"}
+        label={isSubmitting ? "Saving..." : editingClass ? "Update class" : "Save class"}
         onPress={handleSubmit}
       />
     </View>

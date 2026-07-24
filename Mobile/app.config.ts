@@ -8,10 +8,13 @@ const supabaseUrl = rawSupabaseUrl
   .replace(/\/rest\/v1\/?$/, "")
   .replace(/\/$/, "");
 const webApiUrl = (process.env.EXPO_PUBLIC_WEB_API_URL ?? "").replace(/\/$/, "");
+const schoolName = "مدرسة الفضيل الورثيلاني";
+const easProjectId = "d9a7396b-4295-450c-81a4-731ad9dde309";
 
 const config: ExpoConfig = {
-  name: "Quran School",
+  name: schoolName,
   slug: "quran-school",
+  owner: "mero123",
   version: "1.0.0",
   orientation: "portrait",
   icon: "./assets/icon.png",
@@ -26,9 +29,10 @@ const config: ExpoConfig = {
     supportsTablet: true,
   },
   android: {
+    package: "com.alfodilwarthilani.school",
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
-      backgroundColor: "#f6f1e6",
+      backgroundColor: "#ffffff",
     },
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
@@ -36,7 +40,11 @@ const config: ExpoConfig = {
   web: {
     favicon: "./assets/favicon.png",
   },
+  plugins: ["@react-native-community/datetimepicker"],
   extra: {
+    eas: {
+      projectId: easProjectId,
+    },
     projectRef,
     supabaseUrl,
     supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "",
