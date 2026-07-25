@@ -17,11 +17,21 @@ import {
   Section,
   SmallButton,
 } from "../components/ui";
+import {
+  parentRelationshipLabels,
+  parentRelationships,
+} from "../constants/school";
 import { usePagination } from "../hooks/usePagination";
 import { useLanguage } from "../i18n/LanguageContext";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
-import type { AppData, Profile, Student, StudentGender } from "../types";
+import type {
+  AppData,
+  ParentRelationship,
+  Profile,
+  Student,
+  StudentGender,
+} from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
 import {
   canManageSchool,
@@ -48,6 +58,7 @@ type ContactDraft = {
   fullName: string;
   email: string;
   phone: string;
+  relationship: ParentRelationship;
 };
 
 type MissingParentSuggestion = {
@@ -56,7 +67,15 @@ type MissingParentSuggestion = {
 
 let nextContactDraftId = 0;
 
-function createContactDraft(identifier = ""): ContactDraft {
+const relationshipChoices = parentRelationships.map((relationship) => ({
+  label: parentRelationshipLabels[relationship],
+  value: relationship,
+}));
+
+function createContactDraft(
+  identifier = "",
+  relationship: ParentRelationship = "other",
+): ContactDraft {
   nextContactDraftId += 1;
   const isEmail = identifier.includes("@");
 
@@ -65,6 +84,7 @@ function createContactDraft(identifier = ""): ContactDraft {
     fullName: "",
     email: isEmail ? identifier.trim().toLowerCase() : "",
     phone: isEmail ? "" : identifier.trim(),
+    relationship,
   };
 }
 
@@ -264,10 +284,16 @@ function StudentForm({
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [gender, setGender] = useState<StudentGender>("male");
   const [parentId, setParentId] = useState(initialParentId);
+  const [primaryParentRelationship, setPrimaryParentRelationship] =
+    useState<ParentRelationship>("other");
   const [secondaryParentIds, setSecondaryParentIds] = useState<string[]>([]);
+  const [secondaryParentRelationships, setSecondaryParentRelationships] =
+    useState<Record<string, ParentRelationship>>({});
   const [primaryParentSearch, setPrimaryParentSearch] = useState("");
   const [secondaryParentSearch, setSecondaryParentSearch] = useState("");
   const [existingParentIdentifier, setExistingParentIdentifier] = useState("");
+  const [existingParentRelationship, setExistingParentRelationship] =
+    useState<ParentRelationship>("other");
   const [classId, setClassId] = useState("");
   const [contactDrafts, setContactDrafts] = useState<ContactDraft[]>([]);
   const [missingParentSuggestion, setMissingParentSuggestion] =
@@ -299,22 +325,35 @@ function StudentForm({
     setFirstName("");
     setLastName("");
     setDateOfBirth("");
+    setPrimaryParentRelationship("other");
     setSecondaryParentIds([]);
+    setSecondaryParentRelationships({});
     setPrimaryParentSearch("");
     setSecondaryParentSearch("");
     setExistingParentIdentifier("");
+    setExistingParentRelationship("other");
     setContactDrafts([]);
     setNotes("");
   };
 
-  const updateContactDraft = (
+  const updateContactDraft = <K extends keyof ContactDraft,>(
     contactId: string,
-    field: "email" | "fullName" | "phone",
-    value: string,
+    field: K,
+    value: ContactDraft[K],
   ) => {
     setContactDrafts((current) =>
       current.map((contact) =>
         contact.id === contactId ? { ...contact, [field]: value } : contact,
+      ),
+    );
+  };
+
+  const handleSecondaryParentsChange = (parentIds: string[]) => {
+    const nextParentIds = parentIds.filter((id) => id !== parentId);
+    setSecondaryParentIds(nextParentIds);
+    setSecondaryParentRelationships((current) =>
+      Object.fromEntries(
+        nextParentIds.map((id) => [id, current[id] ?? "other"]),
       ),
     );
   };
@@ -335,7 +374,12 @@ function StudentForm({
         ),
       );
 
-      return alreadyAdded ? current : [...current, createContactDraft(identifier)];
+      return alreadyAdded
+        ? current
+        : [
+            ...current,
+            createContactDraft(identifier, existingParentRelationship),
+          ];
     });
     setExistingParentIdentifier("");
     setMissingParentSuggestion(null);
@@ -403,13 +447,13 @@ function StudentForm({
       {
         student_id: createdStudent.id,
         parent_id: parentId,
-        relationship: "Primary parent",
+        relationship: primaryParentRelationship,
         is_primary: true,
       },
       ...linkedParentIds.map((secondaryParentId) => ({
         student_id: createdStudent.id,
         parent_id: secondaryParentId,
-        relationship: "Secondary contact",
+        relationship: secondaryParentRelationships[secondaryParentId] ?? "other",
         is_primary: false,
       })),
     ];
@@ -426,6 +470,7 @@ function StudentForm({
         "link_secondary_parent_by_identifier",
         {
           target_identifier: identifier,
+          target_relationship: existingParentRelationship,
           target_student_id: createdStudent.id,
         },
       );
@@ -446,7 +491,7 @@ function StudentForm({
         full_name: contact.fullName.trim() || null,
         email: contact.email.trim().toLowerCase() || null,
         phone_number: contact.phone.trim() || null,
-        relationship: "Secondary contact",
+        relationship: contact.relationship,
         created_by: profile.id,
       }));
 
@@ -478,9 +523,19 @@ function StudentForm({
   return (
     <View style={styles.formBox}>
       {isParentRegistration ? (
-        <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
-          {translate("You will be assigned automatically as the primary contact.")}
-        </Text>
+        <>
+          <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+            {translate("You will be assigned automatically as the primary contact.")}
+          </Text>
+          <ChoiceRow
+            choices={relationshipChoices}
+            label="Your relationship to child"
+            onChange={(value) =>
+              setPrimaryParentRelationship(value as ParentRelationship)
+            }
+            value={primaryParentRelationship}
+          />
+        </>
       ) : null}
 
       <View style={styles.fieldRow}>
@@ -505,16 +560,26 @@ function StudentForm({
       />
 
       {isParentRegistration ? (
-        <Field
-          autoCapitalize="none"
-          label="Existing parent email or full phone number"
-          onChangeText={(value) => {
-            setExistingParentIdentifier(value);
-            setMissingParentSuggestion(null);
-          }}
-          placeholder="Optional"
-          value={existingParentIdentifier}
-        />
+        <>
+          <Field
+            autoCapitalize="none"
+            label="Existing parent email or full phone number"
+            onChangeText={(value) => {
+              setExistingParentIdentifier(value);
+              setMissingParentSuggestion(null);
+            }}
+            placeholder="Optional"
+            value={existingParentIdentifier}
+          />
+          <ChoiceRow
+            choices={relationshipChoices}
+            label="Additional parent's relationship"
+            onChange={(value) =>
+              setExistingParentRelationship(value as ParentRelationship)
+            }
+            value={existingParentRelationship}
+          />
+        </>
       ) : (
         <>
           <Field
@@ -530,6 +595,14 @@ function StudentForm({
             onChange={setParentId}
             value={parentId}
           />
+          <ChoiceRow
+            choices={relationshipChoices}
+            label="Relationship"
+            onChange={(value) =>
+              setPrimaryParentRelationship(value as ParentRelationship)
+            }
+            value={primaryParentRelationship}
+          />
           <Field
             label="Search additional parents"
             onChangeText={setSecondaryParentSearch}
@@ -540,9 +613,32 @@ function StudentForm({
             choices={visibleSecondaryChoices}
             emptyText="Search to find additional parents."
             label="Additional parent contacts"
-            onChange={setSecondaryParentIds}
+            onChange={handleSecondaryParentsChange}
             values={secondaryParentIds.filter((id) => id !== parentId)}
           />
+          {secondaryParentIds
+            .filter((id) => id !== parentId)
+            .map((secondaryParentId) => (
+              <View key={secondaryParentId} style={styles.contactDraft}>
+                <Text style={[styles.fieldLabel, isRTL && styles.rtlText]}>
+                  {data.profiles.find((person) => person.id === secondaryParentId)
+                    ?.full_name ?? translate("Parent")}
+                </Text>
+                <ChoiceRow
+                  choices={relationshipChoices}
+                  label="Relationship"
+                  onChange={(value) =>
+                    setSecondaryParentRelationships((current) => ({
+                      ...current,
+                      [secondaryParentId]: value as ParentRelationship,
+                    }))
+                  }
+                  value={
+                    secondaryParentRelationships[secondaryParentId] ?? "other"
+                  }
+                />
+              </View>
+            ))}
           <ChoiceRow
             choices={[{ label: "No class", value: "" }, ...classChoices]}
             emptyText="No classes available."
@@ -610,6 +706,18 @@ function StudentForm({
             label="Contact phone"
             onChangeText={(value) => updateContactDraft(contact.id, "phone", value)}
             value={contact.phone}
+          />
+          <ChoiceRow
+            choices={relationshipChoices}
+            label="Relationship"
+            onChange={(value) =>
+              updateContactDraft(
+                contact.id,
+                "relationship",
+                value as ParentRelationship,
+              )
+            }
+            value={contact.relationship}
           />
         </View>
       ))}

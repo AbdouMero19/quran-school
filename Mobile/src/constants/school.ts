@@ -1,4 +1,11 @@
-import type { AppData, Audience, DayOfWeek, GradeType, UserRole } from "../types";
+import type {
+  AppData,
+  Audience,
+  DayOfWeek,
+  GradeType,
+  ParentRelationship,
+  UserRole,
+} from "../types";
 
 export const schoolName = "مدرسة الفضيل الورثيلاني";
 
@@ -41,3 +48,23 @@ export const roleLabels: Record<UserRole, string> = {
   teacher: "Teacher",
   parent: "Parent",
 };
+
+export const parentRelationships: ParentRelationship[] = [
+  "father",
+  "mother",
+  "other",
+];
+
+export const parentRelationshipLabels: Record<ParentRelationship, string> = {
+  father: "Father",
+  mother: "Mother",
+  other: "Other legal guardian",
+};
+
+export function normalizeParentRelationship(
+  value: string | null | undefined,
+): ParentRelationship {
+  return parentRelationships.includes(value as ParentRelationship)
+    ? (value as ParentRelationship)
+    : "other";
+}

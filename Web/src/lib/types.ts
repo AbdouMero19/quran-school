@@ -1,6 +1,7 @@
 export type UserRole = "director" | "admin" | "teacher" | "parent";
 export type StudentStatus = "active" | "inactive" | "pending" | "graduated" | "withdrawn";
 export type StudentGender = "male" | "female";
+export type ParentRelationship = "father" | "mother" | "other";
 export type GradeType = "quiz" | "exam" | "participation" | "assignment";
 export type Audience = "all" | "parents" | "teachers" | "specific_class";
 
@@ -52,7 +53,7 @@ export type Student = {
 export type StudentParent = {
   student_id: string;
   parent_id: string;
-  relationship: string | null;
+  relationship: ParentRelationship | null;
   is_primary: boolean | null;
 };
 
@@ -62,7 +63,7 @@ export type StudentContact = {
   full_name: string | null;
   email: string | null;
   phone_number: string | null;
-  relationship: string;
+  relationship: ParentRelationship;
   created_by: string | null;
 };
 

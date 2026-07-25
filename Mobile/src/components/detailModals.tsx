@@ -5,6 +5,11 @@ import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 
 import { supabase } from "../lib/supabase";
 import { useLanguage } from "../i18n/LanguageContext";
+import {
+  normalizeParentRelationship,
+  parentRelationshipLabels,
+  parentRelationships,
+} from "../constants/school";
 import { styles } from "../theme/styles";
 import type {
   AppData,
@@ -12,6 +17,7 @@ import type {
   Grade,
   GradeType,
   Module,
+  ParentRelationship,
   Profile,
   Student,
   StudentAbsence,
@@ -38,6 +44,11 @@ import {
   studentName,
   titleCase,
 } from "../utils/school";
+
+const relationshipChoices = parentRelationships.map((relationship) => ({
+  label: parentRelationshipLabels[relationship],
+  value: relationship,
+}));
 
 type DetailModalProps = {
   children: ReactNode;
@@ -558,6 +569,62 @@ function StudentProfileEditForm({
   );
 }
 
+function ParentRelationshipEditForm({
+  onSaved,
+  parentId,
+  relationship: initialRelationship,
+  setNotice,
+  studentId,
+}: {
+  onSaved: () => void;
+  parentId: string;
+  relationship: ParentRelationship;
+  setNotice: (message: string) => void;
+  studentId: string;
+}) {
+  const [relationship, setRelationship] =
+    useState<ParentRelationship>(initialRelationship);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    const { error } = await supabase.rpc(
+      "update_student_parent_relationship",
+      {
+        target_parent_id: parentId,
+        target_relationship: relationship,
+        target_student_id: studentId,
+      },
+    );
+
+    if (error) {
+      setNotice(error.message);
+      setIsSaving(false);
+      return;
+    }
+
+    setNotice("Contact updated.");
+    onSaved();
+    setIsSaving(false);
+  };
+
+  return (
+    <View style={styles.contactDraft}>
+      <ChoiceRow
+        choices={relationshipChoices}
+        label="Relationship"
+        onChange={(value) => setRelationship(value as ParentRelationship)}
+        value={relationship}
+      />
+      <PrimaryButton
+        disabled={isSaving}
+        label={isSaving ? "Saving..." : "Save changes"}
+        onPress={handleSave}
+      />
+    </View>
+  );
+}
+
 function ContactEditForm({
   contact,
   onSaved,
@@ -570,6 +637,9 @@ function ContactEditForm({
   const [fullName, setFullName] = useState(contact.full_name ?? "");
   const [email, setEmail] = useState(contact.email ?? "");
   const [phone, setPhone] = useState(contact.phone_number ?? "");
+  const [relationship, setRelationship] = useState<ParentRelationship>(
+    normalizeParentRelationship(contact.relationship),
+  );
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async () => {
@@ -584,6 +654,7 @@ function ContactEditForm({
       target_email: email.trim().toLowerCase() || null,
       target_full_name: fullName.trim() || null,
       target_phone_number: phone.trim() || null,
+      target_relationship: relationship,
     });
 
     if (error) {
@@ -613,6 +684,12 @@ function ContactEditForm({
         onChangeText={setPhone}
         value={phone}
       />
+      <ChoiceRow
+        choices={relationshipChoices}
+        label="Relationship"
+        onChange={(value) => setRelationship(value as ParentRelationship)}
+        value={relationship}
+      />
       <PrimaryButton
         disabled={isSaving}
         label={isSaving ? "Saving..." : "Save changes"}
@@ -640,10 +717,14 @@ function ContactManagementForm({
   const [identifier, setIdentifier] = useState("");
   const [parentSearch, setParentSearch] = useState("");
   const [selectedParentId, setSelectedParentId] = useState("");
+  const [parentRelationship, setParentRelationship] =
+    useState<ParentRelationship>("other");
   const [showContactOnly, setShowContactOnly] = useState(false);
   const [contactName, setContactName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
+  const [contactRelationship, setContactRelationship] =
+    useState<ParentRelationship>("other");
   const [isSaving, setIsSaving] = useState(false);
   const linkedParentIds = studentParentIds(data, student);
   const availableParents = data.profiles.filter(
@@ -671,10 +752,12 @@ function ContactManagementForm({
     setIdentifier("");
     setParentSearch("");
     setSelectedParentId("");
+    setParentRelationship("other");
     setShowContactOnly(false);
     setContactName("");
     setContactEmail("");
     setContactPhone("");
+    setContactRelationship("other");
   }, [student.id]);
 
   const handleLinkedParent = async () => {
@@ -693,10 +776,12 @@ function ContactManagementForm({
     const request = isManager
       ? supabase.rpc("add_student_parent_contact", {
           target_parent_id: selectedParentId,
+          target_relationship: parentRelationship,
           target_student_id: student.id,
         })
       : supabase.rpc("link_secondary_parent_by_identifier", {
           target_identifier: identifier.trim(),
+          target_relationship: parentRelationship,
           target_student_id: student.id,
         });
     const { data: wasLinked, error } = await request;
@@ -711,6 +796,7 @@ function ContactManagementForm({
       const missingIdentifier = identifier.trim();
       setContactEmail(missingIdentifier.includes("@") ? missingIdentifier : "");
       setContactPhone(missingIdentifier.includes("@") ? "" : missingIdentifier);
+      setContactRelationship(parentRelationship);
       setShowContactOnly(true);
       setNotice(
         "No active parent account matched that email or phone. You can add that person as a contact-only record below.",
@@ -722,6 +808,7 @@ function ContactManagementForm({
     setIdentifier("");
     setParentSearch("");
     setSelectedParentId("");
+    setParentRelationship("other");
     setNotice("Parent contact added.");
     onSaved();
     setIsSaving(false);
@@ -739,6 +826,7 @@ function ContactManagementForm({
       target_email: contactEmail.trim().toLowerCase() || null,
       target_full_name: contactName.trim() || null,
       target_phone_number: contactPhone.trim() || null,
+      target_relationship: contactRelationship,
       target_student_id: student.id,
     });
 
@@ -751,6 +839,7 @@ function ContactManagementForm({
     setContactName("");
     setContactEmail("");
     setContactPhone("");
+    setContactRelationship("other");
     setShowContactOnly(false);
     setNotice("Contact added.");
     onSaved();
@@ -799,6 +888,14 @@ function ContactManagementForm({
           value={identifier}
         />
       )}
+      <ChoiceRow
+        choices={relationshipChoices}
+        label="Relationship"
+        onChange={(value) =>
+          setParentRelationship(value as ParentRelationship)
+        }
+        value={parentRelationship}
+      />
       <PrimaryButton
         disabled={
           isSaving || (isManager ? !selectedParentId : !identifier.trim())
@@ -830,6 +927,14 @@ function ContactManagementForm({
             label="Contact phone"
             onChangeText={setContactPhone}
             value={contactPhone}
+          />
+          <ChoiceRow
+            choices={relationshipChoices}
+            label="Relationship"
+            onChange={(value) =>
+              setContactRelationship(value as ParentRelationship)
+            }
+            value={contactRelationship}
           />
           <PrimaryButton
             disabled={isSaving || (!contactEmail.trim() && !contactPhone.trim())}
@@ -868,9 +973,11 @@ export function StudentDetailModal({
 }) {
   const { isRTL, translate } = useLanguage();
   const [isEditingStudent, setIsEditingStudent] = useState(false);
+  const [editingParentId, setEditingParentId] = useState<string | null>(null);
   const [editingContactId, setEditingContactId] = useState<string | null>(null);
   useEffect(() => {
     setIsEditingStudent(false);
+    setEditingParentId(null);
     setEditingContactId(null);
   }, [student?.id]);
   const parents = student
@@ -1000,6 +1107,9 @@ export function StudentDetailModal({
                       item.student_id === student.id && item.parent_id === parent.id,
                   );
                   const isPrimary = parent.id === student.parent_id || link?.is_primary;
+                  const relationship = normalizeParentRelationship(
+                    link?.relationship,
+                  );
                   const canRemoveParent =
                     canManageContacts &&
                     contactCount > 1 &&
@@ -1023,8 +1133,20 @@ export function StudentDetailModal({
                         {translate("Account")}:{" "}
                         {translate(parent.is_active === false ? "Inactive" : "Active")}
                       </Text>
+                      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                        {translate("Relationship")}:{" "}
+                        {translate(parentRelationshipLabels[relationship])}
+                      </Text>
                       {canManageContacts ? (
                         <View style={styles.recordActions}>
+                          <EditButton
+                            label="Modify contact"
+                            onPress={() =>
+                              setEditingParentId((current) =>
+                                current === parent.id ? null : parent.id,
+                              )
+                            }
+                          />
                           <DeleteButton
                             confirmMessage="This parent contact will be removed from the child."
                             disabled={!canRemoveParent}
@@ -1050,6 +1172,18 @@ export function StudentDetailModal({
                           />
                         </View>
                       ) : null}
+                      {canManageContacts && editingParentId === parent.id ? (
+                        <ParentRelationshipEditForm
+                          onSaved={() => {
+                            setEditingParentId(null);
+                            onRefresh();
+                          }}
+                          parentId={parent.id}
+                          relationship={relationship}
+                          setNotice={setNotice}
+                          studentId={student.id}
+                        />
+                      ) : null}
                     </View>
                   );
                 })}
@@ -1073,6 +1207,14 @@ export function StudentDetailModal({
                         {translate("Phone")}: {contact.phone_number}
                       </Text>
                     ) : null}
+                    <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                      {translate("Relationship")}:{" "}
+                      {translate(
+                        parentRelationshipLabels[
+                          normalizeParentRelationship(contact.relationship)
+                        ],
+                      )}
+                    </Text>
                     {canManageContacts ? (
                       <View style={styles.recordActions}>
                         <EditButton
