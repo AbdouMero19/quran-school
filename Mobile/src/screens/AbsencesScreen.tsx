@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import {
   CalendarField,
@@ -16,6 +16,7 @@ import {
 } from "../components/ui";
 import { usePagination } from "../hooks/usePagination";
 import { useLanguage } from "../i18n/LanguageContext";
+import { markAbsenceSeen } from "../lib/readReceipts";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, Profile, StudentAbsence } from "../types";
@@ -83,6 +84,15 @@ export function AbsencesScreen({
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("__all");
   const [editingAbsenceId, setEditingAbsenceId] = useState<string | null>(null);
   const canManage = canManageSchool(profile.role);
+  const absenceReadIds = useMemo(
+    () =>
+      new Set(
+        data.absenceReads
+          .filter((receipt) => receipt.parent_id === profile.id)
+          .map((receipt) => receipt.absence_id),
+      ),
+    [data.absenceReads, profile.id],
+  );
   const visibleAbsences = useMemo(() => {
     if (canManage) {
       return sortAbsences(data.absences);
@@ -156,6 +166,17 @@ export function AbsencesScreen({
     `${query}\u0000${classFilter}\u0000${periodFilter}`,
   );
 
+  const handleAbsenceSeen = async (absenceId: string) => {
+    try {
+      await markAbsenceSeen(absenceId);
+      onRefresh();
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : "Could not mark absence as seen.",
+      );
+    }
+  };
+
   return (
     <View style={styles.stack}>
       <Section title="Absence history">
@@ -216,16 +237,38 @@ export function AbsencesScreen({
                 canManage ||
                 (profile.role === "teacher" &&
                   absence.teacher_id === profile.id);
+              const isUnread =
+                profile.role === "parent" &&
+                !absenceReadIds.has(absence.id);
 
               return (
-                <View key={absence.id} style={styles.itemCard}>
+                <Pressable
+                  disabled={!isUnread}
+                  key={absence.id}
+                  onPress={() => void handleAbsenceSeen(absence.id)}
+                  style={({ pressed }) => [
+                    styles.itemCard,
+                    isUnread && styles.itemCardUnread,
+                    isUnread && styles.itemCardInteractive,
+                    pressed && styles.itemCardPressed,
+                  ]}
+                >
                   <View style={styles.itemHeader}>
                     <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>
                       {student ? studentName(student) : translate("Student")}
                     </Text>
-                    <Text style={[styles.badgeText, isRTL && styles.rtlText]}>
-                      {formatDate(absence.absence_date)}
-                    </Text>
+                    <View style={styles.itemBadgeGroup}>
+                      {isUnread ? (
+                        <View style={styles.unreadPill}>
+                          <Text style={styles.unreadPillText}>
+                            {translate("New")}
+                          </Text>
+                        </View>
+                      ) : null}
+                      <Text style={[styles.badgeText, isRTL && styles.rtlText]}>
+                        {formatDate(absence.absence_date)}
+                      </Text>
+                    </View>
                   </View>
                   <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
                     {translate("Class")}: {className(data, absence.class_id)}
@@ -279,7 +322,7 @@ export function AbsencesScreen({
                       ) : null}
                     </View>
                   ) : null}
-                </View>
+                </Pressable>
               );
             })}
             <PaginationControls

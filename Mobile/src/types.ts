@@ -144,6 +144,18 @@ export type Announcement = {
   published_at: string | null;
 };
 
+export type AnnouncementRead = {
+  announcement_id: string;
+  user_id: string;
+  first_seen_at: string;
+};
+
+export type AbsenceRead = {
+  absence_id: string;
+  parent_id: string;
+  first_seen_at: string;
+};
+
 export type AppData = {
   profiles: Profile[];
   academicYears: AcademicYear[];
@@ -156,6 +168,8 @@ export type AppData = {
   schedules: ClassSchedule[];
   absences: StudentAbsence[];
   announcements: Announcement[];
+  announcementReads: AnnouncementRead[];
+  absenceReads: AbsenceRead[];
 };
 
 export type Choice = {

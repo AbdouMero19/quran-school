@@ -296,5 +296,7 @@ export function createDemoData(currentProfile: Profile): AppData {
         published_at: "2026-05-08T18:15:00Z",
       },
     ],
+    announcementReads: [],
+    absenceReads: [],
   };
 }

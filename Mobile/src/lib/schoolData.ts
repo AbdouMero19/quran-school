@@ -2,7 +2,9 @@ import { emptyData } from "../constants/school";
 import { createDemoData } from "../data/demoData";
 import type {
   AcademicYear,
+  AbsenceRead,
   Announcement,
+  AnnouncementRead,
   AppData,
   ClassSchedule,
   ClassRow,
@@ -87,6 +89,8 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     schedules,
     absences,
     announcements,
+    announcementReads,
+    absenceReads,
   ] = await Promise.all([
     readAllRows<AcademicYear>((from, to) =>
       supabase
@@ -178,6 +182,24 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
         .order("id")
         .range(from, to),
     ),
+    readAllRows<AnnouncementRead>((from, to) =>
+      supabase
+        .from("announcement_reads")
+        .select("announcement_id, user_id, first_seen_at")
+        .eq("user_id", currentProfile.id)
+        .order("first_seen_at", { ascending: false })
+        .range(from, to),
+    ).catch(() => []),
+    currentProfile.role === "parent"
+      ? readAllRows<AbsenceRead>((from, to) =>
+          supabase
+            .from("absence_reads")
+            .select("absence_id, parent_id, first_seen_at")
+            .eq("parent_id", currentProfile.id)
+            .order("first_seen_at", { ascending: false })
+            .range(from, to),
+        ).catch(() => [])
+      : Promise.resolve([] as AbsenceRead[]),
   ]);
 
   const schoolData = {
@@ -192,6 +214,8 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     schedules,
     absences,
     announcements,
+    announcementReads,
+    absenceReads,
   };
 
   return currentProfile.id.startsWith("demo-")

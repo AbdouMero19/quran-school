@@ -4,17 +4,18 @@ import { Pressable, Text, View } from "react-native";
 import { AnnouncementCard } from "../components/cards";
 import { EmptyState, Section, SmallButton } from "../components/ui";
 import { useLanguage } from "../i18n/LanguageContext";
+import { markAnnouncementSeen } from "../lib/readReceipts";
 import { getHomeItems, type TabItem } from "../navigation/tabs";
 import { styles } from "../theme/styles";
 import type { AppData, Profile, TabKey } from "../types";
 
 function HomeTile({
-  accent,
   item,
+  notificationCount,
   onPress,
 }: {
-  accent: boolean;
   item: TabItem;
+  notificationCount: number;
   onPress: () => void;
 }) {
   const { isRTL, translate } = useLanguage();
@@ -26,10 +27,17 @@ function HomeTile({
       onPress={onPress}
       style={({ pressed }) => [
         styles.homeTile,
-        accent && styles.homeTileAccent,
+        notificationCount > 0 && styles.homeTileAccent,
         pressed && styles.homeTilePressed,
       ]}
     >
+      {notificationCount > 0 ? (
+        <View style={styles.homeTileBadge}>
+          <Text style={styles.homeTileBadgeText}>
+            {notificationCount > 99 ? "99+" : notificationCount}
+          </Text>
+        </View>
+      ) : null}
       <Ionicons color="#ffffff" name={item.icon} size={38} />
       <Text
         adjustsFontSizeToFit
@@ -45,30 +53,65 @@ function HomeTile({
 
 export function OverviewScreen({
   data,
+  onRefresh,
   onSelectTab,
   profile,
+  setNotice,
 }: {
   data: AppData;
+  onRefresh: () => void;
   onSelectTab: (tab: TabKey) => void;
   profile: Profile;
+  setNotice: (message: string) => void;
 }) {
   const { isRTL } = useLanguage();
   const homeItems = getHomeItems(profile.role);
+  const announcementReadIds = new Set(
+    data.announcementReads
+      .filter((receipt) => receipt.user_id === profile.id)
+      .map((receipt) => receipt.announcement_id),
+  );
+  const absenceReadIds = new Set(
+    data.absenceReads
+      .filter((receipt) => receipt.parent_id === profile.id)
+      .map((receipt) => receipt.absence_id),
+  );
+  const unreadAnnouncementCount = data.announcements.filter(
+    (announcement) =>
+      announcement.is_published === true &&
+      !announcementReadIds.has(announcement.id),
+  ).length;
+  const unreadAbsenceCount =
+    profile.role === "parent"
+      ? data.absences.filter((absence) => !absenceReadIds.has(absence.id)).length
+      : 0;
   const recentAnnouncements = data.announcements
     .filter((announcement) => announcement.is_published === true)
     .slice(0, 2);
-  const accentKey = homeItems.some((item) => item.key === "stats")
-    ? "stats"
-    : "profile";
+  const notificationCounts: Partial<Record<TabKey, number>> = {
+    announcements: unreadAnnouncementCount,
+    absences: unreadAbsenceCount,
+  };
+
+  const handleAnnouncementSeen = async (announcementId: string) => {
+    try {
+      await markAnnouncementSeen(announcementId);
+      onRefresh();
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : "Could not mark announcement as seen.",
+      );
+    }
+  };
 
   return (
     <View style={styles.homeScreen}>
       <View style={[styles.homeGrid, isRTL && styles.rtlRow]}>
         {homeItems.map((item) => (
           <HomeTile
-            accent={item.key === accentKey}
             item={item}
             key={item.key}
+            notificationCount={notificationCounts[item.key] ?? 0}
             onPress={() => onSelectTab(item.key)}
           />
         ))}
@@ -90,7 +133,13 @@ export function OverviewScreen({
             <AnnouncementCard
               announcement={announcement}
               data={data}
+              isUnread={!announcementReadIds.has(announcement.id)}
               key={announcement.id}
+              onPress={
+                announcementReadIds.has(announcement.id)
+                  ? undefined
+                  : () => void handleAnnouncementSeen(announcement.id)
+              }
             />
           ))
         )}

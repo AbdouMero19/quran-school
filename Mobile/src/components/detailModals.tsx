@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 
 import { supabase } from "../lib/supabase";
+import { markAbsenceSeen } from "../lib/readReceipts";
 import { useLanguage } from "../i18n/LanguageContext";
 import {
   normalizeParentRelationship,
@@ -329,13 +330,17 @@ function todayIsoDate() {
 function AbsenceHistoryItem({
   absence,
   data,
+  isUnread = false,
   onDelete,
+  onPress,
   onUpdated,
   setNotice,
 }: {
   absence: StudentAbsence;
   data: AppData;
+  isUnread?: boolean;
   onDelete?: () => Promise<boolean>;
+  onPress?: () => void;
   onUpdated?: () => void;
   setNotice?: (message: string) => void;
 }) {
@@ -372,12 +377,28 @@ function AbsenceHistoryItem({
   };
 
   return (
-    <View style={styles.detailListItem}>
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.detailListItem,
+        isUnread && styles.itemCardUnread,
+        onPress && styles.itemCardInteractive,
+        pressed && styles.itemCardPressed,
+      ]}
+    >
       <View style={styles.itemHeader}>
         <Text style={styles.itemTitle}>{formatDate(absence.absence_date)}</Text>
-        <Text style={[styles.badgeText, isRTL && styles.rtlText]}>
-          {translate("Absent")}
-        </Text>
+        <View style={styles.itemBadgeGroup}>
+          {isUnread ? (
+            <View style={styles.unreadPill}>
+              <Text style={styles.unreadPillText}>{translate("New")}</Text>
+            </View>
+          ) : null}
+          <Text style={[styles.badgeText, isRTL && styles.rtlText]}>
+            {translate("Absent")}
+          </Text>
+        </View>
       </View>
       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
         {translate("Class")}: {className(data, absence.class_id)}
@@ -417,7 +438,7 @@ function AbsenceHistoryItem({
           />
         </View>
       ) : null}
-    </View>
+    </Pressable>
   );
 }
 
@@ -1089,6 +1110,11 @@ export function StudentDetailModal({
   const absences = student
     ? data.absences.filter((absence) => absence.student_id === student.id)
     : [];
+  const absenceReadIds = new Set(
+    data.absenceReads
+      .filter((receipt) => receipt.parent_id === profile.id)
+      .map((receipt) => receipt.absence_id),
+  );
   const canMarkAbsent =
     Boolean(student?.class_id) &&
     (profile.role === "director" ||
@@ -1101,6 +1127,17 @@ export function StudentDetailModal({
   const linkedParentCount = student ? studentParentIds(data, student).length : 0;
   const contactCount = linkedParentCount + standaloneContacts.length;
   const needsApproval = student?.status === "pending";
+
+  const handleAbsenceSeen = async (absenceId: string) => {
+    try {
+      await markAbsenceSeen(absenceId);
+      onRefresh();
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : "Could not mark absence as seen.",
+      );
+    }
+  };
 
   return (
     <DetailModal
@@ -1416,7 +1453,17 @@ export function StudentDetailModal({
                 <AbsenceHistoryItem
                   absence={absence}
                   data={data}
+                  isUnread={
+                    profile.role === "parent" &&
+                    !absenceReadIds.has(absence.id)
+                  }
                   key={absence.id}
+                  onPress={
+                    profile.role === "parent" &&
+                    !absenceReadIds.has(absence.id)
+                      ? () => void handleAbsenceSeen(absence.id)
+                      : undefined
+                  }
                   onUpdated={onRefresh}
                   onDelete={
                     canManage

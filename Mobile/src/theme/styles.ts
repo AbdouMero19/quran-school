@@ -154,6 +154,25 @@ export const styles = StyleSheet.create({
   homeTileAccent: {
     backgroundColor: colors.gold,
   },
+  homeTileBadge: {
+    alignItems: "center",
+    backgroundColor: "#b42318",
+    borderColor: colors.white,
+    borderRadius: 14,
+    borderWidth: 2,
+    justifyContent: "center",
+    minHeight: 28,
+    minWidth: 28,
+    paddingHorizontal: 6,
+    position: "absolute",
+    right: 8,
+    top: 8,
+  },
+  homeTileBadgeText: {
+    color: colors.white,
+    fontSize: 11,
+    fontWeight: "900",
+  },
   homeTilePressed: {
     opacity: 0.84,
     transform: [{ scale: 0.98 }],
@@ -233,6 +252,10 @@ export const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
     elevation: 1,
   },
+  itemCardUnread: {
+    backgroundColor: "#fffaf0",
+    borderColor: colors.gold,
+  },
   itemCardPressed: {
     opacity: 0.82,
     transform: [{ scale: 0.99 }],
@@ -242,6 +265,22 @@ export const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "flex-start",
     gap: 10,
+  },
+  itemBadgeGroup: {
+    alignItems: "flex-end",
+    flexShrink: 1,
+    gap: 5,
+  },
+  unreadPill: {
+    backgroundColor: colors.gold,
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  unreadPillText: {
+    color: colors.white,
+    fontSize: 10,
+    fontWeight: "900",
   },
   itemTitle: {
     flex: 1,

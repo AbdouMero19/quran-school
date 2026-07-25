@@ -173,6 +173,10 @@ const arabic: Record<string, string> = {
   "Mark absent": "تسجيل غياب",
   "No parent contacts found.": "لا توجد معلومات أولياء.",
   "No absences recorded.": "لا توجد غيابات مسجلة.",
+  "Could not mark announcement as seen.":
+    "تعذر تسجيل الإعلان كمقروء.",
+  "Could not mark absence as seen.":
+    "تعذر تسجيل الغياب كمقروء.",
   "No students assigned.": "لا يوجد طلاب معينون.",
   "Loading data": "جار تحميل البيانات",
   "Fetching your school records.": "جار تحميل سجلات المدرسة.",

@@ -21,6 +21,8 @@ export const emptyData: AppData = {
   schedules: [],
   absences: [],
   announcements: [],
+  announcementReads: [],
+  absenceReads: [],
 };
 
 export const gradeTypes: GradeType[] = [

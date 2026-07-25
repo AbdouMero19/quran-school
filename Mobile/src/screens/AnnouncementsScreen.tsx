@@ -16,6 +16,7 @@ import {
 } from "../components/ui";
 import { audiences } from "../constants/school";
 import { usePagination } from "../hooks/usePagination";
+import { markAnnouncementSeen } from "../lib/readReceipts";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { Announcement, AppData, Audience, Profile } from "../types";
@@ -53,6 +54,15 @@ export function AnnouncementsScreen({
   );
   const [publicationFilter, setPublicationFilter] = useState("__all");
   const [classFilter, setClassFilter] = useState(initialClassFilter ?? "__all");
+  const announcementReadIds = useMemo(
+    () =>
+      new Set(
+        data.announcementReads
+          .filter((receipt) => receipt.user_id === profile.id)
+          .map((receipt) => receipt.announcement_id),
+      ),
+    [data.announcementReads, profile.id],
+  );
   const filteredAnnouncements = useMemo(
     () =>
       data.announcements.filter(
@@ -86,6 +96,17 @@ export function AnnouncementsScreen({
     filteredAnnouncements,
     `${query}\u0000${audienceFilter}\u0000${publicationFilter}\u0000${classFilter}`,
   );
+
+  const handleAnnouncementSeen = async (announcementId: string) => {
+    try {
+      await markAnnouncementSeen(announcementId);
+      onRefresh();
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : "Could not mark announcement as seen.",
+      );
+    }
+  };
 
   return (
     <View style={styles.stack}>
@@ -182,7 +203,20 @@ export function AnnouncementsScreen({
           <>
             {pagination.pageItems.map((announcement) => (
               <View key={announcement.id} style={styles.stackSmall}>
-                <AnnouncementCard announcement={announcement} data={data} />
+                <AnnouncementCard
+                  announcement={announcement}
+                  data={data}
+                  isUnread={
+                    announcement.is_published === true &&
+                    !announcementReadIds.has(announcement.id)
+                  }
+                  onPress={
+                    announcement.is_published === true &&
+                    !announcementReadIds.has(announcement.id)
+                      ? () => void handleAnnouncementSeen(announcement.id)
+                      : undefined
+                  }
+                />
                 {canManageSchool(profile.role) ? (
                   <View style={styles.recordActions}>
                     <EditButton

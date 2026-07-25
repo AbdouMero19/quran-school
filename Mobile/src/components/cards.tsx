@@ -153,9 +153,13 @@ export function GradeCard({ data, grade }: { data: AppData; grade: Grade }) {
 export function AnnouncementCard({
   announcement,
   data,
+  isUnread = false,
+  onPress,
 }: {
   announcement: Announcement;
   data: AppData;
+  isUnread?: boolean;
+  onPress?: () => void;
 }) {
   const { isRTL, translate } = useLanguage();
   const target =
@@ -164,15 +168,31 @@ export function AnnouncementCard({
       : translate(titleCase(announcement.target_audience));
 
   return (
-    <View style={styles.itemCard}>
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.itemCard,
+        isUnread && styles.itemCardUnread,
+        onPress && styles.itemCardInteractive,
+        pressed && styles.itemCardPressed,
+      ]}
+    >
       <View style={styles.itemHeader}>
         <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>{announcement.title}</Text>
-        <Text style={styles.badgeText}>{target}</Text>
+        <View style={styles.itemBadgeGroup}>
+          {isUnread ? (
+            <View style={styles.unreadPill}>
+              <Text style={styles.unreadPillText}>{translate("New")}</Text>
+            </View>
+          ) : null}
+          <Text style={styles.badgeText}>{target}</Text>
+        </View>
       </View>
       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
         {formatDate(announcement.published_at)}
       </Text>
       <Text style={[styles.itemBody, isRTL && styles.rtlText]}>{announcement.content}</Text>
-    </View>
+    </Pressable>
   );
 }

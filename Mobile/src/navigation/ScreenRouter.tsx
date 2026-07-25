@@ -49,8 +49,10 @@ export function ScreenRouter({
     return (
       <OverviewScreen
         data={data}
+        onRefresh={onRefresh}
         onSelectTab={onSelectTab}
         profile={profile}
+        setNotice={setNotice}
       />
     );
   }
