@@ -1,62 +1,96 @@
-import { View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { Pressable, Text, View } from "react-native";
 
-import { AnnouncementCard, GradeCard } from "../components/cards";
-import { EmptyState, MetricCard, Section, SmallButton } from "../components/ui";
+import { AnnouncementCard } from "../components/cards";
+import { EmptyState, Section, SmallButton } from "../components/ui";
+import { useLanguage } from "../i18n/LanguageContext";
+import { getHomeItems, type TabItem } from "../navigation/tabs";
 import { styles } from "../theme/styles";
-import type { AppData, Profile } from "../types";
-import { isParentOfStudent } from "../utils/school";
+import type { AppData, Profile, TabKey } from "../types";
+
+function HomeTile({
+  accent,
+  item,
+  onPress,
+}: {
+  accent: boolean;
+  item: TabItem;
+  onPress: () => void;
+}) {
+  const { isRTL, translate } = useLanguage();
+
+  return (
+    <Pressable
+      accessibilityLabel={translate(item.label)}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.homeTile,
+        accent && styles.homeTileAccent,
+        pressed && styles.homeTilePressed,
+      ]}
+    >
+      <Ionicons color="#ffffff" name={item.icon} size={38} />
+      <Text
+        adjustsFontSizeToFit
+        minimumFontScale={0.78}
+        numberOfLines={2}
+        style={[styles.homeTileLabel, isRTL && styles.homeTileLabelRtl]}
+      >
+        {translate(item.label)}
+      </Text>
+    </Pressable>
+  );
+}
 
 export function OverviewScreen({
   data,
-  onViewAllGrades,
+  onSelectTab,
   profile,
 }: {
   data: AppData;
-  onViewAllGrades: () => void;
+  onSelectTab: (tab: TabKey) => void;
   profile: Profile;
 }) {
-  const visibleStudents =
-    profile.role === "parent"
-      ? data.students.filter((student) => isParentOfStudent(data, student, profile.id))
-      : data.students;
-  const activeStudents = visibleStudents.filter((student) => student.status === "active");
-  const recentGrades = data.grades.slice(0, 2);
-  const recentAnnouncements = data.announcements.slice(0, 3);
+  const { isRTL } = useLanguage();
+  const homeItems = getHomeItems(profile.role);
+  const recentAnnouncements = data.announcements
+    .filter((announcement) => announcement.is_published === true)
+    .slice(0, 2);
+  const accentKey = homeItems.some((item) => item.key === "stats")
+    ? "stats"
+    : "profile";
 
   return (
-    <View style={styles.stack}>
-      <View style={styles.metricGrid}>
-        <MetricCard
-          label={profile.role === "parent" ? "Children" : "Students"}
-          value={String(activeStudents.length)}
-        />
-        <MetricCard label="Classes" value={String(data.classes.length)} />
-        <MetricCard label="Grades" value={String(data.grades.length)} />
-        <MetricCard label="News" value={String(data.announcements.length)} />
+    <View style={styles.homeScreen}>
+      <View style={[styles.homeGrid, isRTL && styles.rtlRow]}>
+        {homeItems.map((item) => (
+          <HomeTile
+            accent={item.key === accentKey}
+            item={item}
+            key={item.key}
+            onPress={() => onSelectTab(item.key)}
+          />
+        ))}
       </View>
 
       <Section
-        action={<SmallButton label="View all" onPress={onViewAllGrades} />}
-        title="Recent grades"
+        action={
+          <SmallButton
+            label="View all"
+            onPress={() => onSelectTab("announcements")}
+          />
+        }
+        title="Recent announcements"
       >
-        {recentGrades.length === 0 ? (
-          <EmptyState text="No grades yet." />
-        ) : (
-          recentGrades.map((grade) => (
-            <GradeCard key={grade.id} data={data} grade={grade} />
-          ))
-        )}
-      </Section>
-
-      <Section title="Announcements">
         {recentAnnouncements.length === 0 ? (
           <EmptyState text="No announcements yet." />
         ) : (
           recentAnnouncements.map((announcement) => (
             <AnnouncementCard
-              key={announcement.id}
               announcement={announcement}
               data={data}
+              key={announcement.id}
             />
           ))
         )}

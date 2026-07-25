@@ -5,6 +5,7 @@ import { GradesScreen } from "../screens/GradesScreen";
 import { OverviewScreen } from "../screens/OverviewScreen";
 import { ProfileScreen } from "../screens/ProfileScreen";
 import { ScheduleScreen } from "../screens/ScheduleScreen";
+import { StatsScreen } from "../screens/StatsScreen";
 import { StudentsScreen } from "../screens/StudentsScreen";
 import { UsersScreen } from "../screens/UsersScreen";
 import type {
@@ -21,6 +22,7 @@ type ScreenRouterProps = {
   isLoading: boolean;
   navigationTarget: ScreenNavigationTarget | null;
   onNavigate: (target: ScreenNavigationTarget) => void;
+  onSelectTab: (tab: TabKey) => void;
   onRefresh: () => void;
   onProfileUpdated: () => Promise<void>;
   profile: Profile;
@@ -33,6 +35,7 @@ export function ScreenRouter({
   isLoading,
   navigationTarget,
   onNavigate,
+  onSelectTab,
   onRefresh,
   onProfileUpdated,
   profile,
@@ -46,7 +49,7 @@ export function ScreenRouter({
     return (
       <OverviewScreen
         data={data}
-        onViewAllGrades={() => onNavigate({ tab: "grades" })}
+        onSelectTab={onSelectTab}
         profile={profile}
       />
     );
@@ -166,6 +169,13 @@ export function ScreenRouter({
         setNotice={setNotice}
       />
     );
+  }
+
+  if (
+    activeTab === "stats" &&
+    (profile.role === "director" || profile.role === "admin")
+  ) {
+    return <StatsScreen data={data} />;
   }
 
   return (

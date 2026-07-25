@@ -23,6 +23,7 @@ export type TabKey =
   | "grades"
   | "absences"
   | "announcements"
+  | "stats"
   | "profile";
 
 export type ScreenNavigationTarget =

@@ -2,6 +2,7 @@ import type { Session } from "@supabase/supabase-js";
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import {
+  BackHandler,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -34,7 +35,7 @@ import type {
 } from "./src/types";
 
 function SchoolApp() {
-  const { isRTL, translate } = useLanguage();
+  const { translate } = useLanguage();
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [data, setData] = useState<AppData>(emptyData);
@@ -80,7 +81,7 @@ function SchoolApp() {
 
         setProfile(profileRow);
         setNavigationTarget(null);
-        setActiveTab(profileRow.role === "parent" ? "children" : "overview");
+        setActiveTab("overview");
 
         if (profileRow.role === "parent" && profileRow.is_active === false) {
           setData(emptyData);
@@ -139,6 +140,23 @@ function SchoolApp() {
       subscription.unsubscribe();
     };
   }, [loadProfile]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        if (!session || !profile || activeTab === "overview") {
+          return false;
+        }
+
+        setNavigationTarget(null);
+        setActiveTab("overview");
+        return true;
+      },
+    );
+
+    return () => subscription.remove();
+  }, [activeTab, profile, session]);
 
   const handleRefresh = () => {
     if (profile) {
@@ -229,8 +247,14 @@ function SchoolApp() {
   return (
     <AppFrame>
       <View style={styles.appShell}>
-        <View style={[styles.topBar, isRTL && styles.rtlRow]}>
-          <LanguageToggle light />
+        <View style={styles.topBar}>
+          <Pressable
+            accessibilityLabel={translate("Sign out")}
+            onPress={handleSignOut}
+            style={styles.headerIconButton}
+          >
+            <Ionicons color="#ffffff" name="log-out-outline" size={22} />
+          </Pressable>
           <View style={styles.identityBlock}>
             <Text style={styles.appName}>
               {schoolName}
@@ -239,13 +263,7 @@ function SchoolApp() {
               {profile.full_name} - {translate(roleLabels[profile.role])}
             </Text>
           </View>
-          <Pressable
-            accessibilityLabel={translate("Sign out")}
-            onPress={handleSignOut}
-            style={styles.headerIconButton}
-          >
-            <Ionicons color="#ffffff" name="log-out-outline" size={22} />
-          </Pressable>
+          <LanguageToggle light />
         </View>
 
         <View style={styles.contentSurface}>
@@ -271,6 +289,10 @@ function SchoolApp() {
                 setNavigationTarget(target);
                 setActiveTab(target.tab);
               }}
+              onSelectTab={(tab) => {
+                setNavigationTarget(null);
+                setActiveTab(tab);
+              }}
               onProfileUpdated={handleProfileUpdated}
               onRefresh={handleRefresh}
               profile={profile}
@@ -278,35 +300,37 @@ function SchoolApp() {
             />
           </ScrollView>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.tabScroller}
-            contentContainerStyle={styles.tabRow}
-          >
-            {tabs.map((tab) => {
-              const isActive = activeTab === tab.key;
+          {activeTab !== "overview" ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.tabScroller}
+              contentContainerStyle={styles.tabRow}
+            >
+              {tabs.map((tab) => {
+                const isActive = activeTab === tab.key;
 
-              return (
-                <Pressable
-                  accessibilityLabel={translate(tab.label)}
-                  key={tab.key}
-                  onPress={() => {
-                    setNavigationTarget(null);
-                    setActiveTab(tab.key);
-                  }}
-                  style={[styles.tabButton, isActive && styles.tabButtonActive]}
-                >
-                  <Ionicons
-                    color={isActive ? "#ffffff" : "#bde9e1"}
-                    name={tab.icon}
-                    size={22}
-                  />
-                  <Text style={styles.tabButtonText}>{translate(tab.label)}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+                return (
+                  <Pressable
+                    accessibilityLabel={translate(tab.label)}
+                    key={tab.key}
+                    onPress={() => {
+                      setNavigationTarget(null);
+                      setActiveTab(tab.key);
+                    }}
+                    style={[styles.tabButton, isActive && styles.tabButtonActive]}
+                  >
+                    <Ionicons
+                      color={isActive ? "#ffffff" : "#bde9e1"}
+                      name={tab.icon}
+                      size={22}
+                    />
+                    <Text style={styles.tabButtonText}>{translate(tab.label)}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
         </View>
       </View>
     </AppFrame>

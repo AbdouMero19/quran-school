@@ -52,45 +52,123 @@ const relationshipChoices = parentRelationships.map((relationship) => ({
 
 type DetailModalProps = {
   children: ReactNode;
+  hasUnsavedChanges?: boolean;
   onClose: () => void;
   subtitle?: string;
   title: string;
   visible: boolean;
 };
 
-function DetailModal({ children, onClose, subtitle, title, visible }: DetailModalProps) {
+function DetailModal({
+  children,
+  hasUnsavedChanges = false,
+  onClose,
+  subtitle,
+  title,
+  visible,
+}: DetailModalProps) {
   const { isRTL, translate } = useLanguage();
+  const [isConfirmingClose, setIsConfirmingClose] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setIsConfirmingClose(false);
+    }
+  }, [visible]);
+
+  const handleCloseRequest = () => {
+    if (hasUnsavedChanges) {
+      setIsConfirmingClose(true);
+      return;
+    }
+
+    onClose();
+  };
 
   return (
-    <Modal animationType="fade" transparent visible={visible} onRequestClose={onClose}>
-      <View style={styles.modalBackdrop}>
-        <View style={styles.modalPanel}>
-          <View style={[styles.modalHeader, isRTL && styles.rtlRow]}>
-            <View style={styles.modalTitleBlock}>
-              <Text style={[styles.modalTitle, isRTL && styles.rtlText]}>
-                {translate(title)}
-              </Text>
-              {subtitle ? (
-                <Text style={[styles.modalSubtitle, isRTL && styles.rtlText]}>{subtitle}</Text>
-              ) : null}
+    <>
+      <Modal
+        animationType="fade"
+        transparent
+        visible={visible}
+        onRequestClose={handleCloseRequest}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalPanel}>
+            <View style={[styles.modalHeader, isRTL && styles.rtlRow]}>
+              <View style={styles.modalTitleBlock}>
+                <Text style={[styles.modalTitle, isRTL && styles.rtlText]}>
+                  {translate(title)}
+                </Text>
+                {subtitle ? (
+                  <Text style={[styles.modalSubtitle, isRTL && styles.rtlText]}>
+                    {subtitle}
+                  </Text>
+                ) : null}
+              </View>
+              <Pressable
+                accessibilityLabel={translate("Close details")}
+                onPress={handleCloseRequest}
+                style={styles.modalCloseButton}
+              >
+                <Text style={styles.modalCloseText}>X</Text>
+              </Pressable>
             </View>
-            <Pressable
-              accessibilityLabel="Close details"
-              onPress={onClose}
-              style={styles.modalCloseButton}
+            <ScrollView
+              contentContainerStyle={styles.modalContent}
+              showsVerticalScrollIndicator={false}
             >
-              <Text style={styles.modalCloseText}>X</Text>
-            </Pressable>
+              {children}
+            </ScrollView>
           </View>
-          <ScrollView
-            contentContainerStyle={styles.modalContent}
-            showsVerticalScrollIndicator={false}
-          >
-            {children}
-          </ScrollView>
         </View>
-      </View>
-    </Modal>
+      </Modal>
+
+      <Modal
+        animationType="fade"
+        onRequestClose={() => setIsConfirmingClose(false)}
+        transparent
+        visible={isConfirmingClose}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.confirmPanel}>
+            <View style={styles.confirmIcon}>
+              <Ionicons color="#b42318" name="warning-outline" size={28} />
+            </View>
+            <Text style={[styles.confirmTitle, isRTL && styles.rtlText]}>
+              {translate("Unsaved changes")}
+            </Text>
+            <Text style={[styles.confirmMessage, isRTL && styles.rtlText]}>
+              {translate(
+                "Your approval or class changes have not been saved. Close anyway?",
+              )}
+            </Text>
+            <View style={[styles.confirmActions, isRTL && styles.rtlRow]}>
+              <Pressable
+                onPress={() => setIsConfirmingClose(false)}
+                style={styles.confirmCancelButton}
+              >
+                <Text style={styles.confirmCancelText}>
+                  {translate("Keep editing")}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setIsConfirmingClose(false);
+                  onClose();
+                }}
+                style={styles.confirmDeleteButton}
+              >
+                <Ionicons color="#ffffff" name="close-outline" size={17} />
+                <Text style={styles.confirmDeleteText}>
+                  {translate("Discard changes")}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 }
 
@@ -240,7 +318,12 @@ function GradeHistoryItem({
 }
 
 function todayIsoDate() {
-  return new Date().toISOString().slice(0, 10);
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = `${today.getMonth() + 1}`.padStart(2, "0");
+  const day = `${today.getDate()}`.padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
 }
 
 function AbsenceHistoryItem({
@@ -366,13 +449,14 @@ function AbsenceForm({
       student_id: student.id,
       class_id: student.class_id,
       teacher_id: teacherId,
-      absence_date: absenceDate.trim() || todayIsoDate(),
+      absence_date: absenceDate || todayIsoDate(),
       notes: notes.trim() || null,
     });
 
     if (error) {
       setNotice(error.message);
     } else {
+      setAbsenceDate(todayIsoDate());
       setNotes("");
       setNotice("Absence recorded.");
       onCreated();
@@ -383,15 +467,15 @@ function AbsenceForm({
 
   return (
     <View style={styles.formBox}>
-      <Field
+      <CalendarField
         label="Absence date"
-        onChangeText={setAbsenceDate}
-        placeholder="YYYY-MM-DD"
+        maxDate={todayIsoDate()}
+        onChange={setAbsenceDate}
         value={absenceDate}
       />
       <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
       <PrimaryButton
-        disabled={isSubmitting || absenceDate.trim().length < 8}
+        disabled={isSubmitting || !absenceDate}
         label={isSubmitting ? "Saving..." : "Mark absent"}
         onPress={handleSubmit}
       />
@@ -403,18 +487,23 @@ function StudentManagementControls({
   data,
   needsApproval,
   onCompleted,
+  onDirtyChange,
   setNotice,
   student,
 }: {
   data: AppData;
   needsApproval: boolean;
   onCompleted: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
   setNotice: (message: string) => void;
   student: Student;
 }) {
   const [classId, setClassId] = useState(student.class_id ?? "");
-  const [activeAction, setActiveAction] = useState<"approve" | "class" | null>(null);
+  const [approvalSelected, setApprovalSelected] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const hasClassChange = classId !== (student.class_id ?? "");
+  const hasUnsavedChanges = approvalSelected || hasClassChange;
   const classChoices = [
     { label: "No class", value: "" },
     ...data.classes.map((classRow) => ({
@@ -424,43 +513,37 @@ function StudentManagementControls({
     })),
   ];
 
-  const handleClassChange = async () => {
-    setActiveAction("class");
+  useEffect(() => {
+    onDirtyChange(hasUnsavedChanges);
+  }, [hasUnsavedChanges, onDirtyChange]);
+
+  const handleSave = async () => {
+    setIsSaving(true);
     setErrorMessage("");
     setNotice("");
 
     const { error } = await supabase
       .from("students")
-      .update({ class_id: classId || null })
+      .update({
+        class_id: classId || null,
+        ...(approvalSelected ? { status: "active" } : {}),
+      })
       .eq("id", student.id);
 
     if (error) {
       setErrorMessage(error.message);
-      setActiveAction(null);
+      setIsSaving(false);
       return;
     }
 
-    setNotice("Class assignment updated.");
+    onDirtyChange(false);
+    setNotice(
+      approvalSelected
+        ? "Child registration approved."
+        : "Class assignment updated.",
+    );
     onCompleted();
-  };
-
-  const handleApproval = async () => {
-    setActiveAction("approve");
-    setErrorMessage("");
-    setNotice("");
-
-    const { error } = await supabase.rpc("approve_child_registration", {
-      target_student_id: student.id,
-    });
-
-    if (error) {
-      setErrorMessage(error.message);
-      setActiveAction(null);
-      return;
-    }
-
-    setNotice("Child registration approved.");
-    onCompleted();
+    setIsSaving(false);
   };
 
   return (
@@ -470,10 +553,17 @@ function StudentManagementControls({
       {needsApproval ? (
         <DetailSection title="Registration approval">
           <PrimaryButton
-            disabled={activeAction !== null}
-            label={activeAction === "approve" ? "Approving..." : "Approve child registration"}
-            onPress={handleApproval}
+            disabled={isSaving}
+            label={
+              approvalSelected
+                ? "Cancel approval"
+                : "Approve child registration"
+            }
+            onPress={() => setApprovalSelected((current) => !current)}
           />
+          {approvalSelected ? (
+            <InlineNotice message="Approval selected. It will be applied when you save changes." />
+          ) : null}
         </DetailSection>
       ) : null}
 
@@ -485,12 +575,11 @@ function StudentManagementControls({
           value={classId}
         />
         <PrimaryButton
-          disabled={activeAction !== null || classId === (student.class_id ?? "")}
-          label={activeAction === "class" ? "Saving..." : "Save class assignment"}
-          onPress={handleClassChange}
+          disabled={isSaving || !hasUnsavedChanges}
+          label={isSaving ? "Saving..." : "Save changes"}
+          onPress={handleSave}
         />
       </DetailSection>
-
     </>
   );
 }
@@ -975,10 +1064,13 @@ export function StudentDetailModal({
   const [isEditingStudent, setIsEditingStudent] = useState(false);
   const [editingParentId, setEditingParentId] = useState<string | null>(null);
   const [editingContactId, setEditingContactId] = useState<string | null>(null);
+  const [hasUnsavedManagementChanges, setHasUnsavedManagementChanges] =
+    useState(false);
   useEffect(() => {
     setIsEditingStudent(false);
     setEditingParentId(null);
     setEditingContactId(null);
+    setHasUnsavedManagementChanges(false);
   }, [student?.id]);
   const parents = student
     ? studentParentIds(data, student)
@@ -1012,6 +1104,7 @@ export function StudentDetailModal({
 
   return (
     <DetailModal
+      hasUnsavedChanges={hasUnsavedManagementChanges}
       onClose={onClose}
       subtitle={student ? className(data, student.class_id) : undefined}
       title={student ? studentName(student) : "Student"}
@@ -1065,9 +1158,11 @@ export function StudentDetailModal({
               data={data}
               needsApproval={needsApproval}
               onCompleted={() => {
+                setHasUnsavedManagementChanges(false);
                 onClose();
                 onRefresh();
               }}
+              onDirtyChange={setHasUnsavedManagementChanges}
               setNotice={setNotice}
               student={student}
             />

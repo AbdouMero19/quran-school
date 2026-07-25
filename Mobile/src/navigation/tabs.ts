@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 
 import type { TabKey, UserRole } from "../types";
 
-type TabItem = {
+export type TabItem = {
   icon: ComponentProps<typeof Ionicons>["name"];
   key: TabKey;
   label: string;
@@ -12,6 +12,7 @@ type TabItem = {
 export function getTabs(role: UserRole): TabItem[] {
   if (role === "parent") {
     return [
+      { key: "overview", label: "Home", icon: "home-outline" },
       { key: "children", label: "Children", icon: "people-circle-outline" },
       { key: "classes", label: "My classes", icon: "library-outline" },
       { key: "schedule", label: "Schedule", icon: "calendar-outline" },
@@ -44,6 +45,11 @@ export function getTabs(role: UserRole): TabItem[] {
     { key: "grades", label: "Grades", icon: "ribbon-outline" },
     { key: "absences", label: "Absences", icon: "clipboard-outline" },
     { key: "announcements", label: "News", icon: "notifications-outline" },
+    { key: "stats", label: "Stats", icon: "stats-chart-outline" },
     { key: "profile", label: "My profile", icon: "person-circle-outline" },
   ];
+}
+
+export function getHomeItems(role: UserRole) {
+  return getTabs(role).filter((tab) => tab.key !== "overview");
 }

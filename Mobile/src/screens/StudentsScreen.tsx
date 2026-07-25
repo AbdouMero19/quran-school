@@ -294,6 +294,8 @@ function StudentForm({
   const [existingParentIdentifier, setExistingParentIdentifier] = useState("");
   const [existingParentRelationship, setExistingParentRelationship] =
     useState<ParentRelationship>("other");
+  const [showContactMenu, setShowContactMenu] = useState(false);
+  const [showExistingParentForm, setShowExistingParentForm] = useState(false);
   const [classId, setClassId] = useState("");
   const [contactDrafts, setContactDrafts] = useState<ContactDraft[]>([]);
   const [missingParentSuggestion, setMissingParentSuggestion] =
@@ -332,7 +334,10 @@ function StudentForm({
     setSecondaryParentSearch("");
     setExistingParentIdentifier("");
     setExistingParentRelationship("other");
+    setShowContactMenu(false);
+    setShowExistingParentForm(false);
     setContactDrafts([]);
+    setMissingParentSuggestion(null);
     setNotes("");
   };
 
@@ -382,6 +387,7 @@ function StudentForm({
           ];
     });
     setExistingParentIdentifier("");
+    setShowExistingParentForm(false);
     setMissingParentSuggestion(null);
     setNotice(
       "The email or phone was added to the contact-only list. Review it, then submit the child registration again.",
@@ -560,26 +566,47 @@ function StudentForm({
       />
 
       {isParentRegistration ? (
-        <>
-          <Field
-            autoCapitalize="none"
-            label="Existing parent email or full phone number"
-            onChangeText={(value) => {
-              setExistingParentIdentifier(value);
-              setMissingParentSuggestion(null);
-            }}
-            placeholder="Optional"
-            value={existingParentIdentifier}
-          />
-          <ChoiceRow
-            choices={relationshipChoices}
-            label="Additional parent's relationship"
-            onChange={(value) =>
-              setExistingParentRelationship(value as ParentRelationship)
-            }
-            value={existingParentRelationship}
-          />
-        </>
+        showExistingParentForm ? (
+          <View style={styles.contactDraft}>
+            <View style={[styles.itemHeader, isRTL && styles.rtlRow]}>
+              <Text style={[styles.fieldLabel, isRTL && styles.rtlText]}>
+                {translate("Parent account")}
+              </Text>
+              <Pressable
+                accessibilityLabel={translate("Remove contact")}
+                onPress={() => {
+                  setExistingParentIdentifier("");
+                  setExistingParentRelationship("other");
+                  setMissingParentSuggestion(null);
+                  setShowExistingParentForm(false);
+                }}
+                style={styles.contactRemoveButton}
+              >
+                <Ionicons color="#b42318" name="trash-outline" size={19} />
+              </Pressable>
+            </View>
+            <Field
+              autoCapitalize="none"
+              label="Existing parent email or full phone number"
+              onChangeText={(value) => {
+                setExistingParentIdentifier(value);
+                setMissingParentSuggestion(null);
+              }}
+              placeholder="Optional"
+              value={existingParentIdentifier}
+            />
+            {existingParentIdentifier.trim() ? (
+              <ChoiceRow
+                choices={relationshipChoices}
+                label="Additional parent's relationship"
+                onChange={(value) =>
+                  setExistingParentRelationship(value as ParentRelationship)
+                }
+                value={existingParentRelationship}
+              />
+            ) : null}
+          </View>
+        ) : null
       ) : (
         <>
           <Field
@@ -721,10 +748,50 @@ function StudentForm({
           />
         </View>
       ))}
-      <SmallButton
-        label="Add contact-only person"
-        onPress={() => setContactDrafts((current) => [...current, createContactDraft()])}
-      />
+      {isParentRegistration ? (
+        showContactMenu ? (
+          <View style={styles.contactDraft}>
+            {!showExistingParentForm ? (
+              <PrimaryButton
+                label="Add parent account"
+                onPress={() => {
+                  setShowExistingParentForm(true);
+                  setShowContactMenu(false);
+                }}
+              />
+            ) : null}
+            <PrimaryButton
+              label="Add contact-only person"
+              onPress={() => {
+                setContactDrafts((current) => [
+                  ...current,
+                  createContactDraft(),
+                ]);
+                setShowContactMenu(false);
+              }}
+            />
+            <PrimaryButton
+              label="Cancel"
+              onPress={() => setShowContactMenu(false)}
+            />
+          </View>
+        ) : (
+          <SmallButton
+            label="Add contact"
+            onPress={() => setShowContactMenu(true)}
+          />
+        )
+      ) : (
+        <SmallButton
+          label="Add contact-only person"
+          onPress={() =>
+            setContactDrafts((current) => [
+              ...current,
+              createContactDraft(),
+            ])
+          }
+        />
+      )}
 
       <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
       <PrimaryButton
