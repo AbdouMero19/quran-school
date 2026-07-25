@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 
 import { AnnouncementCard } from "../components/cards";
@@ -8,19 +8,30 @@ import {
   EditButton,
   EmptyState,
   Field,
+  PaginationControls,
   PrimaryButton,
+  SearchFilterPanel,
   Section,
   SmallButton,
 } from "../components/ui";
 import { audiences } from "../constants/school";
+import { usePagination } from "../hooks/usePagination";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { Announcement, AppData, Audience, Profile } from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
-import { canManageSchool, isStaff, titleCase } from "../utils/school";
+import {
+  canManageSchool,
+  className,
+  isStaff,
+  matchesSearch,
+  profileName,
+  titleCase,
+} from "../utils/school";
 
 type ScreenProps = {
   data: AppData;
+  initialClassFilter?: string;
   onRefresh: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
@@ -28,6 +39,7 @@ type ScreenProps = {
 
 export function AnnouncementsScreen({
   data,
+  initialClassFilter,
   onRefresh,
   profile,
   setNotice,
@@ -35,6 +47,45 @@ export function AnnouncementsScreen({
   const [showForm, setShowForm] = useState(false);
   const [editingAnnouncement, setEditingAnnouncement] =
     useState<Announcement | null>(null);
+  const [query, setQuery] = useState("");
+  const [audienceFilter, setAudienceFilter] = useState(
+    initialClassFilter ? "specific_class" : "__all",
+  );
+  const [publicationFilter, setPublicationFilter] = useState("__all");
+  const [classFilter, setClassFilter] = useState(initialClassFilter ?? "__all");
+  const filteredAnnouncements = useMemo(
+    () =>
+      data.announcements.filter(
+        (announcement) =>
+          (audienceFilter === "__all" ||
+            announcement.target_audience === audienceFilter) &&
+          (classFilter === "__all" ||
+            announcement.target_class_id === classFilter) &&
+          (publicationFilter === "__all" ||
+            (publicationFilter === "published"
+              ? announcement.is_published === true
+              : announcement.is_published !== true)) &&
+          matchesSearch(
+            query,
+            announcement.title,
+            announcement.content,
+            profileName(data, announcement.author_id),
+            announcement.target_audience,
+            titleCase(announcement.target_audience),
+            className(data, announcement.target_class_id),
+            announcement.published_at,
+          ),
+      ),
+    [audienceFilter, classFilter, data, publicationFilter, query],
+  );
+  const activeFilterCount =
+    Number(audienceFilter !== "__all") +
+    Number(publicationFilter !== "__all") +
+    Number(classFilter !== "__all");
+  const pagination = usePagination(
+    filteredAnnouncements,
+    `${query}\u0000${audienceFilter}\u0000${publicationFilter}\u0000${classFilter}`,
+  );
 
   return (
     <View style={styles.stack}>
@@ -67,44 +118,112 @@ export function AnnouncementsScreen({
           />
         ) : null}
 
+        <SearchFilterPanel
+          activeFilterCount={activeFilterCount}
+          collapseFilters={showForm}
+          onClear={() => {
+            setQuery("");
+            setAudienceFilter("__all");
+            setPublicationFilter("__all");
+            setClassFilter("__all");
+          }}
+          onQueryChange={setQuery}
+          placeholder="Search announcements"
+          query={query}
+        >
+          <ChoiceRow
+            choices={[
+              { label: "Any audience", value: "__all" },
+              ...audiences.map((audience) => ({
+                label: audience === "all" ? "Everyone" : titleCase(audience),
+                value: audience,
+              })),
+            ]}
+            label="Audience"
+            onChange={(value) => {
+              setAudienceFilter(value);
+              if (value !== "specific_class") {
+                setClassFilter("__all");
+              }
+            }}
+            value={audienceFilter}
+          />
+          {audienceFilter === "specific_class" ? (
+            <ChoiceRow
+              choices={[
+                { label: "All classes", value: "__all" },
+                ...data.classes.map((classRow) => ({
+                  label: classRow.name,
+                  value: classRow.id,
+                })),
+              ]}
+              label="Class"
+              onChange={setClassFilter}
+              value={classFilter}
+            />
+          ) : null}
+          <ChoiceRow
+            choices={[
+              { label: "All", value: "__all" },
+              { label: "Published", value: "published" },
+              { label: "Draft", value: "draft" },
+            ]}
+            label="Publication"
+            onChange={setPublicationFilter}
+            value={publicationFilter}
+          />
+        </SearchFilterPanel>
+
         {data.announcements.length === 0 ? (
           <EmptyState text="No announcements found." />
+        ) : filteredAnnouncements.length === 0 ? (
+          <EmptyState text="No announcements match your search." />
         ) : (
-          data.announcements.map((announcement) => (
-            <View key={announcement.id} style={styles.stackSmall}>
-              <AnnouncementCard announcement={announcement} data={data} />
-              {canManageSchool(profile.role) ? (
-                <View style={styles.recordActions}>
-                  <EditButton
-                    label="Modify announcement"
-                    onPress={() => {
-                      setEditingAnnouncement(announcement);
-                      setShowForm(true);
-                    }}
-                  />
-                  <DeleteButton
-                    confirmMessage="This announcement will be permanently deleted."
-                    label="Delete announcement"
-                    onConfirm={async () => {
-                      const { error } = await supabase
-                        .from("announcements")
-                        .delete()
-                        .eq("id", announcement.id);
+          <>
+            {pagination.pageItems.map((announcement) => (
+              <View key={announcement.id} style={styles.stackSmall}>
+                <AnnouncementCard announcement={announcement} data={data} />
+                {canManageSchool(profile.role) ? (
+                  <View style={styles.recordActions}>
+                    <EditButton
+                      label="Modify announcement"
+                      onPress={() => {
+                        setEditingAnnouncement(announcement);
+                        setShowForm(true);
+                      }}
+                    />
+                    <DeleteButton
+                      confirmMessage="This announcement will be permanently deleted."
+                      label="Delete announcement"
+                      onConfirm={async () => {
+                        const { error } = await supabase
+                          .from("announcements")
+                          .delete()
+                          .eq("id", announcement.id);
 
-                      if (error) {
-                        setNotice(error.message);
-                        return false;
-                      }
+                        if (error) {
+                          setNotice(error.message);
+                          return false;
+                        }
 
-                      setNotice("Announcement deleted.");
-                      onRefresh();
-                      return true;
-                    }}
-                  />
-                </View>
-              ) : null}
-            </View>
-          ))
+                        setNotice("Announcement deleted.");
+                        onRefresh();
+                        return true;
+                      }}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            ))}
+            <PaginationControls
+              currentPage={pagination.currentPage}
+              onPageChange={pagination.setPage}
+              onPageSizeChange={pagination.setPageSize}
+              pageSize={pagination.pageSize}
+              totalItems={pagination.totalItems}
+              totalPages={pagination.totalPages}
+            />
+          </>
         )}
       </Section>
     </View>

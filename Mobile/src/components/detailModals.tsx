@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 
@@ -25,6 +26,7 @@ import {
   Field,
   InlineNotice,
   PrimaryButton,
+  SmallButton,
 } from "./ui";
 import {
   academicYearName,
@@ -849,6 +851,8 @@ export function StudentDetailModal({
   data,
   onRefresh,
   onClose,
+  onViewAbsences,
+  onViewGrades,
   profile,
   setNotice,
   student,
@@ -856,6 +860,8 @@ export function StudentDetailModal({
   data: AppData;
   onRefresh: () => void;
   onClose: () => void;
+  onViewAbsences: (studentId: string) => void;
+  onViewGrades: (studentId: string) => void;
   profile: Profile;
   setNotice: (message: string) => void;
   student: Student | null;
@@ -1115,11 +1121,11 @@ export function StudentDetailModal({
             )}
           </DetailSection>
 
-          <DetailSection title="Grade history">
+          <DetailSection title="Recent grades">
             {grades.length === 0 ? (
               <Text style={styles.emptyText}>{translate("No grades recorded.")}</Text>
             ) : (
-              grades.map((grade) => (
+              grades.slice(0, 2).map((grade) => (
                 <GradeHistoryItem
                   data={data}
                   grade={grade}
@@ -1148,6 +1154,10 @@ export function StudentDetailModal({
                 />
               ))
             )}
+            <SmallButton
+              label="View all grades"
+              onPress={() => onViewGrades(student.id)}
+            />
           </DetailSection>
 
           {canMarkAbsent ? (
@@ -1161,11 +1171,11 @@ export function StudentDetailModal({
             </DetailSection>
           ) : null}
 
-          <DetailSection title="Attendance history">
+          <DetailSection title="Recent absences">
             {absences.length === 0 ? (
               <Text style={styles.emptyText}>{translate("No absences recorded.")}</Text>
             ) : (
-              absences.map((absence) => (
+              absences.slice(0, 2).map((absence) => (
                 <AbsenceHistoryItem
                   absence={absence}
                   data={data}
@@ -1194,6 +1204,10 @@ export function StudentDetailModal({
                 />
               ))
             )}
+            <SmallButton
+              label="View absence history"
+              onPress={() => onViewAbsences(student.id)}
+            />
           </DetailSection>
         </>
       ) : null}
@@ -1207,6 +1221,9 @@ export function ClassDetailModal({
   onClose,
   onEdit,
   onRefresh,
+  onViewAnnouncements,
+  onViewGrades,
+  onViewStudents,
   profile,
   setNotice,
 }: {
@@ -1215,15 +1232,18 @@ export function ClassDetailModal({
   onClose: () => void;
   onEdit: () => void;
   onRefresh: () => void;
+  onViewAnnouncements: (classId: string) => void;
+  onViewGrades: (classId: string) => void;
+  onViewStudents?: (classId: string) => void;
   profile: Profile;
   setNotice: (message: string) => void;
 }) {
-  const { translate } = useLanguage();
+  const { isRTL, translate } = useLanguage();
   const students = classRow
     ? data.students.filter((student) => student.class_id === classRow.id)
     : [];
   const grades = classRow
-    ? data.grades.filter((grade) => grade.class_id === classRow.id).slice(0, 8)
+    ? data.grades.filter((grade) => grade.class_id === classRow.id).slice(0, 2)
     : [];
 
   return (
@@ -1276,32 +1296,44 @@ export function ClassDetailModal({
             ) : null}
           </DetailSection>
 
-          <DetailSection title="Roster">
-            {students.length === 0 ? (
-              <Text style={styles.emptyText}>{translate("No students assigned.")}</Text>
-            ) : (
-              students.map((student) => (
-                <DetailRow
-                  key={student.id}
-                  label={studentName(student)}
-                  value={studentParentIds(data, student)
-                    .map((parentId) => profileName(data, parentId))
-                    .join(", ")}
-                />
-              ))
-            )}
-          </DetailSection>
+          <View style={styles.classNavigationActions}>
+            {onViewStudents ? (
+              <Pressable
+                onPress={() => onViewStudents(classRow.id)}
+                style={[styles.classNavigationButton, isRTL && styles.rtlRow]}
+              >
+                <Ionicons color="#ffffff" name="people-outline" size={20} />
+                <Text style={styles.classNavigationButtonText}>
+                  {translate("View students")}
+                </Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              onPress={() => onViewAnnouncements(classRow.id)}
+              style={[styles.classNavigationButton, isRTL && styles.rtlRow]}
+            >
+              <Ionicons color="#ffffff" name="notifications-outline" size={20} />
+              <Text style={styles.classNavigationButtonText}>
+                {translate("Class announcements")}
+              </Text>
+            </Pressable>
+          </View>
 
-          <DetailSection title="Recent grades">
-            {grades.length === 0 ? (
-              <Text style={styles.emptyText}>{translate("No grades recorded.")}</Text>
-            ) : (
-              grades.map((grade) => (
-                <GradeHistoryItem data={data} grade={grade} key={grade.id} />
-              ))
-            )}
-          </DetailSection>
-
+          {profile.role !== "parent" ? (
+            <DetailSection title="Recent grades">
+              {grades.length === 0 ? (
+                <Text style={styles.emptyText}>{translate("No grades recorded.")}</Text>
+              ) : (
+                grades.map((grade) => (
+                  <GradeHistoryItem data={data} grade={grade} key={grade.id} />
+                ))
+              )}
+              <SmallButton
+                label="View all grades"
+                onPress={() => onViewGrades(classRow.id)}
+              />
+            </DetailSection>
+          ) : null}
         </>
       ) : null}
     </DetailModal>
@@ -1345,7 +1377,7 @@ export function ModuleDetailModal({
             {grades.length === 0 ? (
               <Text style={styles.emptyText}>{translate("No grades recorded.")}</Text>
             ) : (
-              grades.slice(0, 10).map((grade) => (
+              grades.slice(0, 2).map((grade) => (
                 <GradeHistoryItem data={data} grade={grade} key={grade.id} />
               ))
             )}

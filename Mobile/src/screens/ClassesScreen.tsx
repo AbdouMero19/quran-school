@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 
 import { ClassCard } from "../components/cards";
@@ -7,27 +7,103 @@ import {
   ChoiceRow,
   EmptyState,
   Field,
+  PaginationControls,
   PrimaryButton,
+  SearchFilterPanel,
   Section,
   SmallButton,
 } from "../components/ui";
+import { usePagination } from "../hooks/usePagination";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, ClassRow, Profile } from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
-import { canManageSchool } from "../utils/school";
+import {
+  academicYearName,
+  canManageSchool,
+  isParentOfStudent,
+  matchesSearch,
+  profileName,
+} from "../utils/school";
 
 type ScreenProps = {
   data: AppData;
+  onOpenClassAnnouncements: (classId: string) => void;
+  onOpenClassGrades: (classId: string) => void;
+  onOpenClassStudents: (classId: string) => void;
   onRefresh: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
 };
 
-export function ClassesScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
+export function ClassesScreen({
+  data,
+  onOpenClassAnnouncements,
+  onOpenClassGrades,
+  onOpenClassStudents,
+  onRefresh,
+  profile,
+  setNotice,
+}: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
   const [selectedClass, setSelectedClass] = useState<ClassRow | null>(null);
   const [editingClass, setEditingClass] = useState<ClassRow | null>(null);
+  const [query, setQuery] = useState("");
+  const [teacherFilter, setTeacherFilter] = useState("__all");
+  const [statusFilter, setStatusFilter] = useState("__all");
+  const visibleClasses = useMemo(() => {
+    if (canManageSchool(profile.role)) {
+      return data.classes;
+    }
+
+    if (profile.role === "teacher") {
+      return data.classes.filter(
+        (classRow) => classRow.teacher_id === profile.id,
+      );
+    }
+
+    if (profile.role === "parent") {
+      const childClassIds = new Set(
+        data.students
+          .filter((student) => isParentOfStudent(data, student, profile.id))
+          .map((student) => student.class_id),
+      );
+
+      return data.classes.filter((classRow) => childClassIds.has(classRow.id));
+    }
+
+    return [];
+  }, [data, profile.id, profile.role]);
+  const filteredClasses = useMemo(
+    () =>
+      visibleClasses.filter(
+        (classRow) =>
+          (teacherFilter === "__all" ||
+            (teacherFilter === "__unassigned"
+              ? !classRow.teacher_id
+              : classRow.teacher_id === teacherFilter)) &&
+          (statusFilter === "__all" ||
+            (statusFilter === "active"
+              ? classRow.is_active !== false
+              : classRow.is_active === false)) &&
+          matchesSearch(
+            query,
+            classRow.name,
+            classRow.description,
+            profileName(data, classRow.teacher_id),
+            academicYearName(data, classRow.academic_year_id),
+            classRow.capacity,
+            classRow.current_students,
+          ),
+      ),
+    [data, query, statusFilter, teacherFilter, visibleClasses],
+  );
+  const activeFilterCount =
+    Number(teacherFilter !== "__all") + Number(statusFilter !== "__all");
+  const pagination = usePagination(
+    filteredClasses,
+    `${query}\u0000${teacherFilter}\u0000${statusFilter}`,
+  );
 
   return (
     <View style={styles.stack}>
@@ -41,11 +117,27 @@ export function ClassesScreen({ data, onRefresh, profile, setNotice }: ScreenPro
           setShowForm(true);
         }}
         onRefresh={onRefresh}
+        onViewGrades={(classId) => {
+          setSelectedClass(null);
+          onOpenClassGrades(classId);
+        }}
+        onViewAnnouncements={(classId) => {
+          setSelectedClass(null);
+          onOpenClassAnnouncements(classId);
+        }}
+        onViewStudents={
+          profile.role === "parent"
+            ? undefined
+            : (classId) => {
+                setSelectedClass(null);
+                onOpenClassStudents(classId);
+              }
+        }
         profile={profile}
         setNotice={setNotice}
       />
       <Section
-        title="Classes"
+        title={canManageSchool(profile.role) ? "Classes" : "My classes"}
         action={
           canManageSchool(profile.role) ? (
             <SmallButton
@@ -72,17 +164,76 @@ export function ClassesScreen({ data, onRefresh, profile, setNotice }: ScreenPro
           />
         ) : null}
 
-        {data.classes.length === 0 ? (
-          <EmptyState text="No classes found." />
+        <SearchFilterPanel
+          activeFilterCount={activeFilterCount}
+          collapseFilters={showForm}
+          onClear={() => {
+            setQuery("");
+            setTeacherFilter("__all");
+            setStatusFilter("__all");
+          }}
+          onQueryChange={setQuery}
+          placeholder="Search classes"
+          query={query}
+        >
+          <ChoiceRow
+            choices={[
+              { label: "All", value: "__all" },
+              { label: "Unassigned", value: "__unassigned" },
+              ...data.profiles
+                .filter((person) => person.role === "teacher")
+                .map((teacher) => ({
+                  label: teacher.full_name,
+                  value: teacher.id,
+                })),
+            ]}
+            label="Teacher"
+            onChange={setTeacherFilter}
+            value={teacherFilter}
+          />
+          <ChoiceRow
+            choices={[
+              { label: "All", value: "__all" },
+              { label: "Active", value: "active" },
+              { label: "Inactive", value: "inactive" },
+            ]}
+            label="Status"
+            onChange={setStatusFilter}
+            value={statusFilter}
+          />
+        </SearchFilterPanel>
+
+        {visibleClasses.length === 0 ? (
+          <EmptyState
+            text={
+              profile.role === "parent"
+                ? "No classes found for your children."
+                : profile.role === "teacher"
+                  ? "No classes assigned to you."
+                  : "No classes found."
+            }
+          />
+        ) : filteredClasses.length === 0 ? (
+          <EmptyState text="No classes match your search." />
         ) : (
-          data.classes.map((classRow) => (
-            <ClassCard
-              key={classRow.id}
-              classRow={classRow}
-              data={data}
-              onPress={() => setSelectedClass(classRow)}
+          <>
+            {pagination.pageItems.map((classRow) => (
+              <ClassCard
+                key={classRow.id}
+                classRow={classRow}
+                data={data}
+                onPress={() => setSelectedClass(classRow)}
+              />
+            ))}
+            <PaginationControls
+              currentPage={pagination.currentPage}
+              onPageChange={pagination.setPage}
+              onPageSizeChange={pagination.setPageSize}
+              pageSize={pagination.pageSize}
+              totalItems={pagination.totalItems}
+              totalPages={pagination.totalPages}
             />
-          ))
+          </>
         )}
       </Section>
     </View>

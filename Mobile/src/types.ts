@@ -20,8 +20,20 @@ export type TabKey =
   | "classes"
   | "schedule"
   | "grades"
+  | "absences"
   | "announcements"
   | "profile";
+
+export type ScreenNavigationTarget =
+  | {
+      classId: string;
+      tab: "students" | "announcements";
+    }
+  | {
+      classId?: string;
+      studentId?: string;
+      tab: "grades" | "absences";
+    };
 
 export type Profile = {
   id: string;

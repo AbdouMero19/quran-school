@@ -1,4 +1,5 @@
 import { AnnouncementsScreen } from "../screens/AnnouncementsScreen";
+import { AbsencesScreen } from "../screens/AbsencesScreen";
 import { ClassesScreen } from "../screens/ClassesScreen";
 import { GradesScreen } from "../screens/GradesScreen";
 import { OverviewScreen } from "../screens/OverviewScreen";
@@ -6,13 +7,20 @@ import { ProfileScreen } from "../screens/ProfileScreen";
 import { ScheduleScreen } from "../screens/ScheduleScreen";
 import { StudentsScreen } from "../screens/StudentsScreen";
 import { UsersScreen } from "../screens/UsersScreen";
-import type { AppData, Profile, TabKey } from "../types";
+import type {
+  AppData,
+  Profile,
+  ScreenNavigationTarget,
+  TabKey,
+} from "../types";
 import { CenteredState } from "../components/ui";
 
 type ScreenRouterProps = {
   activeTab: TabKey;
   data: AppData;
   isLoading: boolean;
+  navigationTarget: ScreenNavigationTarget | null;
+  onNavigate: (target: ScreenNavigationTarget) => void;
   onRefresh: () => void;
   onProfileUpdated: () => Promise<void>;
   profile: Profile;
@@ -23,6 +31,8 @@ export function ScreenRouter({
   activeTab,
   data,
   isLoading,
+  navigationTarget,
+  onNavigate,
   onRefresh,
   onProfileUpdated,
   profile,
@@ -33,13 +43,30 @@ export function ScreenRouter({
   }
 
   if (activeTab === "overview") {
-    return <OverviewScreen data={data} profile={profile} />;
+    return (
+      <OverviewScreen
+        data={data}
+        onViewAllGrades={() => onNavigate({ tab: "grades" })}
+        profile={profile}
+      />
+    );
   }
 
   if (activeTab === "students" || activeTab === "children") {
     return (
       <StudentsScreen
         data={data}
+        initialClassFilter={
+          navigationTarget?.tab === "students"
+            ? navigationTarget.classId
+            : undefined
+        }
+        onOpenStudentAbsences={(studentId) =>
+          onNavigate({ studentId, tab: "absences" })
+        }
+        onOpenStudentGrades={(studentId) =>
+          onNavigate({ studentId, tab: "grades" })
+        }
         onRefresh={onRefresh}
         profile={profile}
         setNotice={setNotice}
@@ -62,6 +89,15 @@ export function ScreenRouter({
     return (
       <ClassesScreen
         data={data}
+        onOpenClassAnnouncements={(classId) =>
+          onNavigate({ classId, tab: "announcements" })
+        }
+        onOpenClassStudents={(classId) =>
+          onNavigate({ classId, tab: "students" })
+        }
+        onOpenClassGrades={(classId) =>
+          onNavigate({ classId, tab: "grades" })
+        }
         onRefresh={onRefresh}
         profile={profile}
         setNotice={setNotice}
@@ -84,6 +120,37 @@ export function ScreenRouter({
     return (
       <GradesScreen
         data={data}
+        initialClassFilter={
+          navigationTarget?.tab === "grades"
+            ? navigationTarget.classId
+            : undefined
+        }
+        initialStudentFilter={
+          navigationTarget?.tab === "grades"
+            ? navigationTarget.studentId
+            : undefined
+        }
+        onRefresh={onRefresh}
+        profile={profile}
+        setNotice={setNotice}
+      />
+    );
+  }
+
+  if (activeTab === "absences") {
+    return (
+      <AbsencesScreen
+        data={data}
+        initialClassFilter={
+          navigationTarget?.tab === "absences"
+            ? navigationTarget.classId
+            : undefined
+        }
+        initialStudentFilter={
+          navigationTarget?.tab === "absences"
+            ? navigationTarget.studentId
+            : undefined
+        }
         onRefresh={onRefresh}
         profile={profile}
         setNotice={setNotice}
@@ -104,6 +171,11 @@ export function ScreenRouter({
   return (
     <AnnouncementsScreen
       data={data}
+      initialClassFilter={
+        navigationTarget?.tab === "announcements"
+          ? navigationTarget.classId
+          : undefined
+      }
       onRefresh={onRefresh}
       profile={profile}
       setNotice={setNotice}

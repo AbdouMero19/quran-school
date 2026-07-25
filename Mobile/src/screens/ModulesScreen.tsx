@@ -3,7 +3,15 @@ import { View } from "react-native";
 
 import { ModuleCard } from "../components/cards";
 import { ModuleDetailModal } from "../components/detailModals";
-import { EmptyState, Field, PrimaryButton, Section, SmallButton } from "../components/ui";
+import {
+  EmptyState,
+  Field,
+  PaginationControls,
+  PrimaryButton,
+  Section,
+  SmallButton,
+} from "../components/ui";
+import { usePagination } from "../hooks/usePagination";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, Module, Profile } from "../types";
@@ -19,6 +27,7 @@ type ScreenProps = {
 export function ModulesScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
   const [selectedModule, setSelectedModule] = useState<Module | null>(null);
+  const pagination = usePagination(data.modules, String(data.modules.length));
 
   return (
     <View style={styles.stack}>
@@ -45,13 +54,23 @@ export function ModulesScreen({ data, onRefresh, profile, setNotice }: ScreenPro
         {data.modules.length === 0 ? (
           <EmptyState text="No modules found." />
         ) : (
-          data.modules.map((moduleRow) => (
-            <ModuleCard
-              key={moduleRow.id}
-              moduleRow={moduleRow}
-              onPress={() => setSelectedModule(moduleRow)}
+          <>
+            {pagination.pageItems.map((moduleRow) => (
+              <ModuleCard
+                key={moduleRow.id}
+                moduleRow={moduleRow}
+                onPress={() => setSelectedModule(moduleRow)}
+              />
+            ))}
+            <PaginationControls
+              currentPage={pagination.currentPage}
+              onPageChange={pagination.setPage}
+              onPageSizeChange={pagination.setPageSize}
+              pageSize={pagination.pageSize}
+              totalItems={pagination.totalItems}
+              totalPages={pagination.totalPages}
             />
-          ))
+          </>
         )}
       </Section>
     </View>

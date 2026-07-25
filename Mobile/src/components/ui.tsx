@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -14,6 +14,7 @@ import {
 import { styles } from "../theme/styles";
 import type { Choice } from "../types";
 import { useLanguage } from "../i18n/LanguageContext";
+import { pageSizeOptions } from "../hooks/usePagination";
 
 export { CalendarField } from "./CalendarField";
 
@@ -77,6 +78,208 @@ export function Field({
           style,
         ]}
       />
+    </View>
+  );
+}
+
+export function SearchFilterPanel({
+  activeFilterCount = 0,
+  children,
+  collapseFilters = false,
+  onClear,
+  onQueryChange,
+  placeholder = "Search records",
+  query,
+}: {
+  activeFilterCount?: number;
+  children: ReactNode;
+  collapseFilters?: boolean;
+  onClear: () => void;
+  onQueryChange: (value: string) => void;
+  placeholder?: string;
+  query: string;
+}) {
+  const { isRTL, translate } = useLanguage();
+  const [showFilters, setShowFilters] = useState(activeFilterCount > 0);
+  const hasActiveFilters = query.trim().length > 0 || activeFilterCount > 0;
+  const filtersVisible = showFilters && !collapseFilters;
+
+  useEffect(() => {
+    if (collapseFilters) {
+      setShowFilters(false);
+    }
+  }, [collapseFilters]);
+
+  return (
+    <View style={styles.filterPanel}>
+      <View style={[styles.searchControl, isRTL && styles.rtlRow]}>
+        <Ionicons color="#64748b" name="search" size={19} />
+        <TextInput
+          accessibilityLabel={translate("Search")}
+          onChangeText={onQueryChange}
+          placeholder={translate(placeholder)}
+          placeholderTextColor="#7b8494"
+          style={[styles.searchInput, isRTL && styles.rtlInput]}
+          value={query}
+        />
+        {query.length > 0 ? (
+          <Pressable
+            accessibilityLabel={translate("Clear search")}
+            hitSlop={8}
+            onPress={() => onQueryChange("")}
+            style={styles.searchClearButton}
+          >
+            <Ionicons color="#64748b" name="close-circle" size={20} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={[styles.filterActions, isRTL && styles.rtlRow]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: collapseFilters }}
+          disabled={collapseFilters}
+          onPress={() => setShowFilters((current) => !current)}
+          style={[
+            styles.filterToggle,
+            (filtersVisible || activeFilterCount > 0) && styles.filterToggleActive,
+          ]}
+        >
+          <Ionicons
+            color={filtersVisible || activeFilterCount > 0 ? "#126f62" : "#334155"}
+            name="options"
+            size={18}
+          />
+          <Text
+            style={[
+              styles.filterToggleText,
+              (filtersVisible || activeFilterCount > 0) && styles.filterToggleTextActive,
+            ]}
+          >
+            {translate("Filters")}
+          </Text>
+          {activeFilterCount > 0 ? (
+            <View style={styles.filterCount}>
+              <Text style={styles.filterCountText}>{activeFilterCount}</Text>
+            </View>
+          ) : null}
+        </Pressable>
+
+        {hasActiveFilters ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onClear}
+            style={styles.clearFiltersButton}
+          >
+            <Ionicons color="#9b6818" name="refresh" size={17} />
+            <Text style={styles.clearFiltersText}>{translate("Clear all")}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {filtersVisible ? <View style={styles.filterOptions}>{children}</View> : null}
+    </View>
+  );
+}
+
+export function PaginationControls({
+  currentPage,
+  onPageChange,
+  onPageSizeChange,
+  pageSize,
+  totalItems,
+  totalPages,
+}: {
+  currentPage: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}) {
+  const { isRTL, translate } = useLanguage();
+  const firstItem = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const lastItem = Math.min(currentPage * pageSize, totalItems);
+
+  if (totalItems === 0) {
+    return null;
+  }
+
+  return (
+    <View style={styles.pagination}>
+      <View style={[styles.paginationSummaryRow, isRTL && styles.rtlRow]}>
+        <Text style={[styles.paginationSummary, isRTL && styles.rtlText]}>
+          {firstItem}-{lastItem} {translate("of")} {totalItems}
+        </Text>
+        <View style={[styles.paginationNavigation, isRTL && styles.rtlRow]}>
+          <Pressable
+            accessibilityLabel={translate("Previous page")}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: currentPage <= 1 }}
+            disabled={currentPage <= 1}
+            onPress={() => onPageChange(currentPage - 1)}
+            style={[
+              styles.paginationIconButton,
+              currentPage <= 1 && styles.buttonDisabled,
+            ]}
+          >
+            <Ionicons
+              color="#126f62"
+              name={isRTL ? "chevron-forward" : "chevron-back"}
+              size={20}
+            />
+          </Pressable>
+          <Text style={styles.paginationPageText}>
+            {translate("Page")} {currentPage} {translate("of")} {totalPages}
+          </Text>
+          <Pressable
+            accessibilityLabel={translate("Next page")}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: currentPage >= totalPages }}
+            disabled={currentPage >= totalPages}
+            onPress={() => onPageChange(currentPage + 1)}
+            style={[
+              styles.paginationIconButton,
+              currentPage >= totalPages && styles.buttonDisabled,
+            ]}
+          >
+            <Ionicons
+              color="#126f62"
+              name={isRTL ? "chevron-back" : "chevron-forward"}
+              size={20}
+            />
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={[styles.paginationSizeRow, isRTL && styles.rtlRow]}>
+        <Text style={[styles.paginationSizeLabel, isRTL && styles.rtlText]}>
+          {translate("Items per page")}
+        </Text>
+        <View style={[styles.paginationSizeOptions, isRTL && styles.rtlRow]}>
+          {pageSizeOptions.map((option) => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: pageSize === option }}
+              key={option}
+              onPress={() => onPageSizeChange(option)}
+              style={[
+                styles.paginationSizeButton,
+                pageSize === option && styles.paginationSizeButtonActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.paginationSizeButtonText,
+                  pageSize === option && styles.paginationSizeButtonTextActive,
+                ]}
+              >
+                {option}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
     </View>
   );
 }

@@ -7,11 +7,14 @@ import {
   EditButton,
   EmptyState,
   Field,
+  PaginationControls,
   PrimaryButton,
+  SearchFilterPanel,
   Section,
   SmallButton,
 } from "../components/ui";
 import { daysOfWeek } from "../constants/school";
+import { usePagination } from "../hooks/usePagination";
 import { useLanguage } from "../i18n/LanguageContext";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
@@ -21,6 +24,7 @@ import {
   canManageSchool,
   className,
   isParentOfStudent,
+  matchesSearch,
   profileName,
   titleCase,
 } from "../utils/school";
@@ -51,6 +55,9 @@ const sortSchedules = (items: ClassSchedule[]) =>
 export function ScheduleScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<ClassSchedule | null>(null);
+  const [query, setQuery] = useState("");
+  const [dayFilter, setDayFilter] = useState("__all");
+  const [classFilter, setClassFilter] = useState("__all");
   const canManage = canManageSchool(profile.role);
   const visibleSchedules = useMemo(() => {
     if (canManage) {
@@ -86,6 +93,38 @@ export function ScheduleScreen({ data, onRefresh, profile, setNotice }: ScreenPr
 
     return [];
   }, [canManage, data.classes, data.schedules, data.students, profile.id, profile.role]);
+  const filteredSchedules = useMemo(
+    () =>
+      visibleSchedules.filter((schedule) => {
+        const classRow = data.classes.find((item) => item.id === schedule.class_id);
+
+        return (
+          (dayFilter === "__all" || schedule.day_of_week === dayFilter) &&
+          (classFilter === "__all" || schedule.class_id === classFilter) &&
+          matchesSearch(
+            query,
+            className(data, schedule.class_id),
+            profileName(data, classRow?.teacher_id ?? null),
+            schedule.day_of_week,
+            titleCase(schedule.day_of_week),
+            schedule.start_time,
+            schedule.end_time,
+            schedule.location,
+            schedule.notes,
+          )
+        );
+      }),
+    [classFilter, data, dayFilter, query, visibleSchedules],
+  );
+  const availableClassIds = new Set(
+    visibleSchedules.map((schedule) => schedule.class_id),
+  );
+  const activeFilterCount =
+    Number(dayFilter !== "__all") + Number(classFilter !== "__all");
+  const pagination = usePagination(
+    filteredSchedules,
+    `${query}\u0000${dayFilter}\u0000${classFilter}`,
+  );
 
   const handleCloseForm = () => {
     setEditingSchedule(null);
@@ -122,33 +161,90 @@ export function ScheduleScreen({ data, onRefresh, profile, setNotice }: ScreenPr
           />
         ) : null}
 
+        <SearchFilterPanel
+          activeFilterCount={activeFilterCount}
+          collapseFilters={showForm}
+          onClear={() => {
+            setQuery("");
+            setDayFilter("__all");
+            setClassFilter("__all");
+          }}
+          onQueryChange={setQuery}
+          placeholder="Search schedule"
+          query={query}
+        >
+          <ChoiceRow
+            choices={[
+              { label: "All", value: "__all" },
+              ...daysOfWeek.map((day) => ({
+                label: titleCase(day),
+                value: day,
+              })),
+            ]}
+            label="Day"
+            onChange={setDayFilter}
+            value={dayFilter}
+          />
+          <ChoiceRow
+            choices={[
+              { label: "All", value: "__all" },
+              ...data.classes
+                .filter((classRow) => availableClassIds.has(classRow.id))
+                .map((classRow) => ({
+                  label: classRow.name,
+                  value: classRow.id,
+                })),
+            ]}
+            label="Class"
+            onChange={setClassFilter}
+            value={classFilter}
+          />
+        </SearchFilterPanel>
+
         {visibleSchedules.length === 0 ? (
           <EmptyState text="No schedules found." />
+        ) : filteredSchedules.length === 0 ? (
+          <EmptyState text="No schedules match your search." />
         ) : (
-          <ScheduleCalendar
-            canManage={canManage}
-            data={data}
-            onDelete={async (schedule) => {
-              const { error } = await supabase
-                .from("class_schedules")
-                .delete()
-                .eq("id", schedule.id);
-
-              if (error) {
-                setNotice(error.message);
-                return false;
+          <>
+            <ScheduleCalendar
+              canManage={canManage}
+              data={data}
+              days={
+                dayFilter === "__all"
+                  ? daysOfWeek
+                  : [dayFilter as DayOfWeek]
               }
+              onDelete={async (schedule) => {
+                const { error } = await supabase
+                  .from("class_schedules")
+                  .delete()
+                  .eq("id", schedule.id);
 
-              setNotice("Schedule deleted.");
-              onRefresh();
-              return true;
-            }}
-            onEdit={(schedule) => {
-              setEditingSchedule(schedule);
-              setShowForm(true);
-            }}
-            schedules={visibleSchedules}
-          />
+                if (error) {
+                  setNotice(error.message);
+                  return false;
+                }
+
+                setNotice("Schedule deleted.");
+                onRefresh();
+                return true;
+              }}
+              onEdit={(schedule) => {
+                setEditingSchedule(schedule);
+                setShowForm(true);
+              }}
+              schedules={pagination.pageItems}
+            />
+            <PaginationControls
+              currentPage={pagination.currentPage}
+              onPageChange={pagination.setPage}
+              onPageSizeChange={pagination.setPageSize}
+              pageSize={pagination.pageSize}
+              totalItems={pagination.totalItems}
+              totalPages={pagination.totalPages}
+            />
+          </>
         )}
       </Section>
     </View>
@@ -158,19 +254,21 @@ export function ScheduleScreen({ data, onRefresh, profile, setNotice }: ScreenPr
 function ScheduleCalendar({
   canManage,
   data,
+  days,
   onDelete,
   onEdit,
   schedules,
 }: {
   canManage: boolean;
   data: AppData;
+  days: DayOfWeek[];
   onDelete: (schedule: ClassSchedule) => Promise<boolean>;
   onEdit: (schedule: ClassSchedule) => void;
   schedules: ClassSchedule[];
 }) {
   const { isRTL, language, translate } = useLanguage();
   const schedulesByDay = new Map<DayOfWeek, ClassSchedule[]>(
-    daysOfWeek.map((day) => [
+    days.map((day) => [
       day,
       schedules.filter((schedule) => schedule.day_of_week === day),
     ]),
@@ -178,7 +276,7 @@ function ScheduleCalendar({
 
   return (
     <View style={styles.scheduleCalendar}>
-      {daysOfWeek.map((day) => {
+      {days.map((day) => {
         const daySchedules = schedulesByDay.get(day) ?? [];
 
         return (

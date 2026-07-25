@@ -8,11 +8,14 @@ import {
   EmptyState,
   Field,
   InlineNotice,
+  PaginationControls,
   PrimaryButton,
+  SearchFilterPanel,
   Section,
   SmallButton,
 } from "../components/ui";
 import { roleLabels } from "../constants/school";
+import { usePagination } from "../hooks/usePagination";
 import { useLanguage } from "../i18n/LanguageContext";
 import {
   createUserFromMobile,
@@ -22,7 +25,7 @@ import {
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, Profile, UserRole } from "../types";
-import { canCreateRole } from "../utils/school";
+import { canCreateRole, matchesSearch, titleCase } from "../utils/school";
 
 type ScreenProps = {
   data: AppData;
@@ -33,9 +36,38 @@ type ScreenProps = {
 
 export function UsersScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [approvingParentId, setApprovingParentId] = useState<string | null>(null);
-  const staff = data.profiles.filter((person) => person.role !== "parent");
-  const parents = data.profiles.filter((person) => person.role === "parent");
+  const [query, setQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState("__all");
+  const [statusFilter, setStatusFilter] = useState("__all");
+  const filteredProfiles = useMemo(
+    () =>
+      data.profiles.filter(
+        (person) =>
+          (roleFilter === "__all" || person.role === roleFilter) &&
+          (statusFilter === "__all" ||
+            (statusFilter === "active"
+              ? person.is_active !== false
+              : person.is_active === false)) &&
+          matchesSearch(
+            query,
+            person.full_name,
+            person.phone_number,
+            person.role,
+            roleLabels[person.role],
+          ),
+      ),
+    [data.profiles, query, roleFilter, statusFilter],
+  );
+  const pagination = usePagination(
+    filteredProfiles,
+    `${query}\u0000${roleFilter}\u0000${statusFilter}`,
+  );
+  const staff = pagination.pageItems.filter((person) => person.role !== "parent");
+  const parents = pagination.pageItems.filter((person) => person.role === "parent");
+  const activeFilterCount =
+    Number(roleFilter !== "__all") + Number(statusFilter !== "__all");
 
   const handleApproveParent = async (parentId: string) => {
     setApprovingParentId(parentId);
@@ -76,7 +108,10 @@ export function UsersScreen({ data, onRefresh, profile, setNotice }: ScreenProps
         action={
           <SmallButton
             label={showForm ? "Close" : "Add user"}
-            onPress={() => setShowForm((value) => !value)}
+            onPress={() => {
+              setEditingUserId(null);
+              setShowForm((value) => !value);
+            }}
           />
         }
       >
@@ -84,14 +119,58 @@ export function UsersScreen({ data, onRefresh, profile, setNotice }: ScreenProps
           <UserForm actor={profile} onRefresh={onRefresh} setNotice={setNotice} />
         ) : null}
 
-        {staff.length === 0 && parents.length === 0 ? (
+        <SearchFilterPanel
+          activeFilterCount={activeFilterCount}
+          collapseFilters={showForm || editingUserId !== null}
+          onClear={() => {
+            setQuery("");
+            setRoleFilter("__all");
+            setStatusFilter("__all");
+          }}
+          onQueryChange={setQuery}
+          placeholder="Search users"
+          query={query}
+        >
+          <ChoiceRow
+            choices={[
+              { label: "All", value: "__all" },
+              ...(["director", "admin", "teacher", "parent"] as UserRole[]).map(
+                (role) => ({ label: roleLabels[role], value: role }),
+              ),
+            ]}
+            label="Role"
+            onChange={setRoleFilter}
+            value={roleFilter}
+          />
+          <ChoiceRow
+            choices={[
+              { label: "All", value: "__all" },
+              { label: "Active", value: "active" },
+              { label: "Inactive", value: "inactive" },
+            ]}
+            label="Status"
+            onChange={setStatusFilter}
+            value={statusFilter}
+          />
+        </SearchFilterPanel>
+
+        {data.profiles.length === 0 ? (
           <EmptyState text="No users found." />
+        ) : filteredProfiles.length === 0 ? (
+          <EmptyState text="No users match your search." />
         ) : (
           <>
             {staff.length > 0 ? (
               <UserGroup
                 currentUserId={profile.id}
+                editingUserId={editingUserId}
                 onDeleteUser={handleDeleteUser}
+                onEditingUserChange={(userId) => {
+                  setEditingUserId(userId);
+                  if (userId) {
+                    setShowForm(false);
+                  }
+                }}
                 onRefresh={onRefresh}
                 setNotice={setNotice}
                 title="Staff"
@@ -102,14 +181,29 @@ export function UsersScreen({ data, onRefresh, profile, setNotice }: ScreenProps
               <UserGroup
                 approvingParentId={approvingParentId}
                 currentUserId={profile.id}
+                editingUserId={editingUserId}
                 onApproveParent={handleApproveParent}
                 onDeleteUser={handleDeleteUser}
+                onEditingUserChange={(userId) => {
+                  setEditingUserId(userId);
+                  if (userId) {
+                    setShowForm(false);
+                  }
+                }}
                 onRefresh={onRefresh}
                 setNotice={setNotice}
                 title="Parents"
                 users={parents}
               />
             ) : null}
+            <PaginationControls
+              currentPage={pagination.currentPage}
+              onPageChange={pagination.setPage}
+              onPageSizeChange={pagination.setPageSize}
+              pageSize={pagination.pageSize}
+              totalItems={pagination.totalItems}
+              totalPages={pagination.totalPages}
+            />
           </>
         )}
       </Section>
@@ -120,8 +214,10 @@ export function UsersScreen({ data, onRefresh, profile, setNotice }: ScreenProps
 function UserGroup({
   approvingParentId,
   currentUserId,
+  editingUserId,
   onApproveParent,
   onDeleteUser,
+  onEditingUserChange,
   onRefresh,
   setNotice,
   title,
@@ -129,15 +225,16 @@ function UserGroup({
 }: {
   approvingParentId?: string | null;
   currentUserId: string;
+  editingUserId: string | null;
   onApproveParent?: (parentId: string) => void;
   onDeleteUser: (userId: string) => Promise<boolean>;
+  onEditingUserChange: (userId: string | null) => void;
   onRefresh: () => void;
   setNotice: (message: string) => void;
   title: string;
   users: Profile[];
 }) {
   const { isRTL, translate } = useLanguage();
-  const [editingUserId, setEditingUserId] = useState<string | null>(null);
 
   return (
     <View style={styles.detailSection}>
@@ -170,7 +267,7 @@ function UserGroup({
             ) : null}
             {editingUserId === user.id ? (
               <ManagedUserEditForm
-                onCancel={() => setEditingUserId(null)}
+                onCancel={() => onEditingUserChange(null)}
                 onRefresh={onRefresh}
                 setNotice={setNotice}
                 user={user}
@@ -181,7 +278,9 @@ function UserGroup({
                 <EditButton
                   label="Modify user"
                   onPress={() =>
-                    setEditingUserId((current) => (current === user.id ? null : user.id))
+                    onEditingUserChange(
+                      editingUserId === user.id ? null : user.id,
+                    )
                   }
                 />
                 <DeleteButton

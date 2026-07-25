@@ -37,6 +37,20 @@ export const titleCase = (value: string) =>
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
 
+export const matchesSearch = (query: string, ...values: unknown[]) => {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+
+  if (!normalizedQuery) {
+    return true;
+  }
+
+  return values.some((value) =>
+    String(value ?? "")
+      .toLocaleLowerCase()
+      .includes(normalizedQuery),
+  );
+};
+
 export const studentName = (student: Student) =>
   `${student.first_name} ${student.last_name}`.trim();
 

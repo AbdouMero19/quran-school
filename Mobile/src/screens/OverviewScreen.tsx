@@ -1,18 +1,26 @@
 import { View } from "react-native";
 
 import { AnnouncementCard, GradeCard } from "../components/cards";
-import { EmptyState, MetricCard, Section } from "../components/ui";
+import { EmptyState, MetricCard, Section, SmallButton } from "../components/ui";
 import { styles } from "../theme/styles";
 import type { AppData, Profile } from "../types";
 import { isParentOfStudent } from "../utils/school";
 
-export function OverviewScreen({ data, profile }: { data: AppData; profile: Profile }) {
+export function OverviewScreen({
+  data,
+  onViewAllGrades,
+  profile,
+}: {
+  data: AppData;
+  onViewAllGrades: () => void;
+  profile: Profile;
+}) {
   const visibleStudents =
     profile.role === "parent"
       ? data.students.filter((student) => isParentOfStudent(data, student, profile.id))
       : data.students;
   const activeStudents = visibleStudents.filter((student) => student.status === "active");
-  const recentGrades = data.grades.slice(0, 4);
+  const recentGrades = data.grades.slice(0, 2);
   const recentAnnouncements = data.announcements.slice(0, 3);
 
   return (
@@ -27,7 +35,10 @@ export function OverviewScreen({ data, profile }: { data: AppData; profile: Prof
         <MetricCard label="News" value={String(data.announcements.length)} />
       </View>
 
-      <Section title="Recent grades">
+      <Section
+        action={<SmallButton label="View all" onPress={onViewAllGrades} />}
+        title="Recent grades"
+      >
         {recentGrades.length === 0 ? (
           <EmptyState text="No grades yet." />
         ) : (

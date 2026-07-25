@@ -40,7 +40,7 @@ const config: ExpoConfig = {
   web: {
     favicon: "./assets/favicon.png",
   },
-  plugins: ["@react-native-community/datetimepicker"],
+  plugins: ["expo-font", "@react-native-community/datetimepicker"],
   extra: {
     eas: {
       projectId: easProjectId,

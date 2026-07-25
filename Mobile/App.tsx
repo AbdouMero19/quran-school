@@ -26,7 +26,12 @@ import { ScreenRouter } from "./src/navigation/ScreenRouter";
 import { getTabs } from "./src/navigation/tabs";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { styles } from "./src/theme/styles";
-import type { AppData, Profile, TabKey } from "./src/types";
+import type {
+  AppData,
+  Profile,
+  ScreenNavigationTarget,
+  TabKey,
+} from "./src/types";
 
 function SchoolApp() {
   const { isRTL, translate } = useLanguage();
@@ -34,6 +39,8 @@ function SchoolApp() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [data, setData] = useState<AppData>(emptyData);
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
+  const [navigationTarget, setNavigationTarget] =
+    useState<ScreenNavigationTarget | null>(null);
   const [isBooting, setIsBooting] = useState(true);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [notice, setNotice] = useState("");
@@ -72,6 +79,7 @@ function SchoolApp() {
         }
 
         setProfile(profileRow);
+        setNavigationTarget(null);
         setActiveTab(profileRow.role === "parent" ? "children" : "overview");
 
         if (profileRow.role === "parent" && profileRow.is_active === false) {
@@ -122,6 +130,7 @@ function SchoolApp() {
       } else {
         setProfile(null);
         setData(emptyData);
+        setNavigationTarget(null);
       }
     });
 
@@ -257,6 +266,11 @@ function SchoolApp() {
               activeTab={activeTab}
               data={data}
               isLoading={isLoadingData}
+              navigationTarget={navigationTarget}
+              onNavigate={(target) => {
+                setNavigationTarget(target);
+                setActiveTab(target.tab);
+              }}
               onProfileUpdated={handleProfileUpdated}
               onRefresh={handleRefresh}
               profile={profile}
@@ -277,7 +291,10 @@ function SchoolApp() {
                 <Pressable
                   accessibilityLabel={translate(tab.label)}
                   key={tab.key}
-                  onPress={() => setActiveTab(tab.key)}
+                  onPress={() => {
+                    setNavigationTarget(null);
+                    setActiveTab(tab.key);
+                  }}
                   style={[styles.tabButton, isActive && styles.tabButtonActive]}
                 >
                   <Ionicons

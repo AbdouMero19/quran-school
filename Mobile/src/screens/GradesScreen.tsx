@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 
 import { GradeCard } from "../components/cards";
@@ -8,11 +8,14 @@ import {
   EditButton,
   EmptyState,
   Field,
+  PaginationControls,
   PrimaryButton,
+  SearchFilterPanel,
   Section,
   SmallButton,
 } from "../components/ui";
 import { gradeTypes } from "../constants/school";
+import { usePagination } from "../hooks/usePagination";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, Grade, GradeType, Profile } from "../types";
@@ -22,20 +25,37 @@ import {
   className,
   isParentOfStudent,
   isStaff,
+  matchesSearch,
+  profileName,
   studentName,
   titleCase,
 } from "../utils/school";
 
 type ScreenProps = {
   data: AppData;
+  initialClassFilter?: string;
+  initialStudentFilter?: string;
   onRefresh: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
 };
 
-export function GradesScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
+export function GradesScreen({
+  data,
+  initialClassFilter,
+  initialStudentFilter,
+  onRefresh,
+  profile,
+  setNotice,
+}: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
   const [editingGrade, setEditingGrade] = useState<Grade | null>(null);
+  const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState("__all");
+  const [classFilter, setClassFilter] = useState(initialClassFilter ?? "__all");
+  const [studentFilter, setStudentFilter] = useState(
+    initialStudentFilter ?? "__all",
+  );
   const visibleGrades =
     profile.role === "parent"
       ? data.grades.filter((grade) =>
@@ -46,6 +66,43 @@ export function GradesScreen({ data, onRefresh, profile, setNotice }: ScreenProp
           ),
         )
       : data.grades;
+  const filteredGrades = useMemo(
+    () =>
+      visibleGrades.filter((grade) => {
+        const student = data.students.find((item) => item.id === grade.student_id);
+
+        return (
+          (typeFilter === "__all" || grade.grade_type === typeFilter) &&
+          (classFilter === "__all" || grade.class_id === classFilter) &&
+          (studentFilter === "__all" || grade.student_id === studentFilter) &&
+          matchesSearch(
+            query,
+            student ? studentName(student) : null,
+            className(data, grade.class_id),
+            profileName(data, grade.teacher_id),
+            grade.grade_type,
+            titleCase(grade.grade_type),
+            grade.score,
+            grade.max_score,
+            grade.evaluation_date,
+            grade.notes,
+          )
+        );
+      }),
+    [classFilter, data, query, studentFilter, typeFilter, visibleGrades],
+  );
+  const availableClassIds = new Set(visibleGrades.map((grade) => grade.class_id));
+  const availableStudentIds = new Set(
+    visibleGrades.map((grade) => grade.student_id),
+  );
+  const activeFilterCount =
+    Number(typeFilter !== "__all") +
+    Number(classFilter !== "__all") +
+    Number(studentFilter !== "__all");
+  const pagination = usePagination(
+    filteredGrades,
+    `${query}\u0000${typeFilter}\u0000${classFilter}\u0000${studentFilter}`,
+  );
 
   return (
     <View style={styles.stack}>
@@ -78,44 +135,120 @@ export function GradesScreen({ data, onRefresh, profile, setNotice }: ScreenProp
           />
         ) : null}
 
+        <SearchFilterPanel
+          activeFilterCount={activeFilterCount}
+          collapseFilters={showForm}
+          onClear={() => {
+            setQuery("");
+            setTypeFilter("__all");
+            setClassFilter("__all");
+            setStudentFilter("__all");
+          }}
+          onQueryChange={setQuery}
+          placeholder="Search grades"
+          query={query}
+        >
+          <ChoiceRow
+            choices={[
+              { label: "All students", value: "__all" },
+              ...data.students
+                .filter(
+                  (student) =>
+                    availableStudentIds.has(student.id) ||
+                    student.id === studentFilter,
+                )
+                .map((student) => ({
+                  label: studentName(student),
+                  value: student.id,
+                  detail: className(data, student.class_id),
+                })),
+            ]}
+            label="Student"
+            onChange={setStudentFilter}
+            value={studentFilter}
+          />
+          <ChoiceRow
+            choices={[
+              { label: "All", value: "__all" },
+              ...gradeTypes.map((type) => ({
+                label: titleCase(type),
+                value: type,
+              })),
+            ]}
+            label="Grade type"
+            onChange={setTypeFilter}
+            value={typeFilter}
+          />
+          <ChoiceRow
+            choices={[
+              { label: "All", value: "__all" },
+              ...data.classes
+                .filter(
+                  (classRow) =>
+                    availableClassIds.has(classRow.id) ||
+                    classRow.id === classFilter,
+                )
+                .map((classRow) => ({
+                  label: classRow.name,
+                  value: classRow.id,
+                })),
+            ]}
+            label="Class"
+            onChange={setClassFilter}
+            value={classFilter}
+          />
+        </SearchFilterPanel>
+
         {visibleGrades.length === 0 ? (
           <EmptyState text="No grades found." />
+        ) : filteredGrades.length === 0 ? (
+          <EmptyState text="No grades match your search." />
         ) : (
-          visibleGrades.map((grade) => (
-            <View key={grade.id} style={styles.stackSmall}>
-              <GradeCard data={data} grade={grade} />
-              {canManageSchool(profile.role) ? (
-                <View style={styles.recordActions}>
-                  <EditButton
-                    label="Modify grade"
-                    onPress={() => {
-                      setEditingGrade(grade);
-                      setShowForm(true);
-                    }}
-                  />
-                  <DeleteButton
-                    confirmMessage="This grade will be permanently deleted."
-                    label="Delete grade"
-                    onConfirm={async () => {
-                      const { error } = await supabase
-                        .from("grades")
-                        .delete()
-                        .eq("id", grade.id);
+          <>
+            {pagination.pageItems.map((grade) => (
+              <View key={grade.id} style={styles.stackSmall}>
+                <GradeCard data={data} grade={grade} />
+                {canManageSchool(profile.role) ? (
+                  <View style={styles.recordActions}>
+                    <EditButton
+                      label="Modify grade"
+                      onPress={() => {
+                        setEditingGrade(grade);
+                        setShowForm(true);
+                      }}
+                    />
+                    <DeleteButton
+                      confirmMessage="This grade will be permanently deleted."
+                      label="Delete grade"
+                      onConfirm={async () => {
+                        const { error } = await supabase
+                          .from("grades")
+                          .delete()
+                          .eq("id", grade.id);
 
-                      if (error) {
-                        setNotice(error.message);
-                        return false;
-                      }
+                        if (error) {
+                          setNotice(error.message);
+                          return false;
+                        }
 
-                      setNotice("Grade deleted.");
-                      onRefresh();
-                      return true;
-                    }}
-                  />
-                </View>
-              ) : null}
-            </View>
-          ))
+                        setNotice("Grade deleted.");
+                        onRefresh();
+                        return true;
+                      }}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            ))}
+            <PaginationControls
+              currentPage={pagination.currentPage}
+              onPageChange={pagination.setPage}
+              onPageSizeChange={pagination.setPageSize}
+              pageSize={pagination.pageSize}
+              totalItems={pagination.totalItems}
+              totalPages={pagination.totalPages}
+            />
+          </>
         )}
       </Section>
     </View>

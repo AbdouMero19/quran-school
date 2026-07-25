@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { StudentCard } from "../components/cards";
@@ -11,19 +11,33 @@ import {
   Field,
   InlineNotice,
   MultiChoiceRow,
+  PaginationControls,
   PrimaryButton,
+  SearchFilterPanel,
   Section,
   SmallButton,
 } from "../components/ui";
+import { usePagination } from "../hooks/usePagination";
 import { useLanguage } from "../i18n/LanguageContext";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, Profile, Student, StudentGender } from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
-import { canManageSchool, isParentOfStudent } from "../utils/school";
+import {
+  canManageSchool,
+  className,
+  isParentOfStudent,
+  matchesSearch,
+  studentName,
+  studentParentNames,
+  titleCase,
+} from "../utils/school";
 
 type ScreenProps = {
   data: AppData;
+  initialClassFilter?: string;
+  onOpenStudentAbsences: (studentId: string) => void;
+  onOpenStudentGrades: (studentId: string) => void;
   onRefresh: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
@@ -60,14 +74,54 @@ function normalizeContactIdentifier(value: string) {
   return trimmed.includes("@") ? trimmed : trimmed.replace(/[^0-9+]/g, "");
 }
 
-export function StudentsScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
+export function StudentsScreen({
+  data,
+  initialClassFilter,
+  onOpenStudentAbsences,
+  onOpenStudentGrades,
+  onRefresh,
+  profile,
+  setNotice,
+}: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("__all");
+  const [classFilter, setClassFilter] = useState(initialClassFilter ?? "__all");
   const canRegister = profile.role === "parent" || canManageSchool(profile.role);
   const visibleStudents =
     profile.role === "parent"
       ? data.students.filter((student) => isParentOfStudent(data, student, profile.id))
       : data.students;
+  const filteredStudents = useMemo(
+    () =>
+      visibleStudents.filter(
+        (student) =>
+          (statusFilter === "__all" ||
+            (student.status ?? "active") === statusFilter) &&
+          (classFilter === "__all" ||
+            (classFilter === "__unassigned"
+              ? !student.class_id
+              : student.class_id === classFilter)) &&
+          matchesSearch(
+            query,
+            studentName(student),
+            className(data, student.class_id),
+            studentParentNames(data, student),
+            student.date_of_birth,
+            student.gender,
+            student.status,
+            student.notes,
+          ),
+      ),
+    [classFilter, data, query, statusFilter, visibleStudents],
+  );
+  const activeFilterCount =
+    Number(statusFilter !== "__all") + Number(classFilter !== "__all");
+  const pagination = usePagination(
+    filteredStudents,
+    `${query}\u0000${statusFilter}\u0000${classFilter}`,
+  );
 
   return (
     <View style={styles.stack}>
@@ -75,6 +129,14 @@ export function StudentsScreen({ data, onRefresh, profile, setNotice }: ScreenPr
         data={data}
         onRefresh={onRefresh}
         onClose={() => setSelectedStudent(null)}
+        onViewAbsences={(studentId) => {
+          setSelectedStudent(null);
+          onOpenStudentAbsences(studentId);
+        }}
+        onViewGrades={(studentId) => {
+          setSelectedStudent(null);
+          onOpenStudentGrades(studentId);
+        }}
         profile={profile}
         setNotice={setNotice}
         student={selectedStudent}
@@ -99,19 +161,69 @@ export function StudentsScreen({ data, onRefresh, profile, setNotice }: ScreenPr
           />
         ) : null}
 
+        <SearchFilterPanel
+          activeFilterCount={activeFilterCount}
+          collapseFilters={showForm || selectedStudent !== null}
+          onClear={() => {
+            setQuery("");
+            setStatusFilter("__all");
+            setClassFilter("__all");
+          }}
+          onQueryChange={setQuery}
+          placeholder="Search students"
+          query={query}
+        >
+          <ChoiceRow
+            choices={[
+              { label: "All", value: "__all" },
+              ...["active", "pending", "inactive", "graduated", "withdrawn"].map(
+                (status) => ({ label: titleCase(status), value: status }),
+              ),
+            ]}
+            label="Status"
+            onChange={setStatusFilter}
+            value={statusFilter}
+          />
+          <ChoiceRow
+            choices={[
+              { label: "All", value: "__all" },
+              { label: "Unassigned", value: "__unassigned" },
+              ...data.classes.map((classRow) => ({
+                label: classRow.name,
+                value: classRow.id,
+              })),
+            ]}
+            label="Class"
+            onChange={setClassFilter}
+            value={classFilter}
+          />
+        </SearchFilterPanel>
+
         {visibleStudents.length === 0 ? (
           <EmptyState
             text={profile.role === "parent" ? "No children registered yet." : "No students found."}
           />
+        ) : filteredStudents.length === 0 ? (
+          <EmptyState text="No students match your search." />
         ) : (
-          visibleStudents.map((student) => (
-            <StudentCard
-              key={student.id}
-              data={data}
-              onPress={() => setSelectedStudent(student)}
-              student={student}
+          <>
+            {pagination.pageItems.map((student) => (
+              <StudentCard
+                key={student.id}
+                data={data}
+                onPress={() => setSelectedStudent(student)}
+                student={student}
+              />
+            ))}
+            <PaginationControls
+              currentPage={pagination.currentPage}
+              onPageChange={pagination.setPage}
+              onPageSizeChange={pagination.setPageSize}
+              pageSize={pagination.pageSize}
+              totalItems={pagination.totalItems}
+              totalPages={pagination.totalPages}
             />
-          ))
+          </>
         )}
       </Section>
     </View>
@@ -123,7 +235,7 @@ function StudentForm({
   onRefresh,
   profile,
   setNotice,
-}: ScreenProps) {
+}: Pick<ScreenProps, "data" | "onRefresh" | "profile" | "setNotice">) {
   const { isRTL, translate } = useLanguage();
   const isParentRegistration = profile.role === "parent";
   const parents = data.profiles.filter(
