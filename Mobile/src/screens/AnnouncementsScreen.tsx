@@ -17,6 +17,7 @@ import {
 import { audiences } from "../constants/school";
 import { usePagination } from "../hooks/usePagination";
 import { markAnnouncementSeen } from "../lib/readReceipts";
+import { sendSchoolNotification } from "../lib/schoolNotifications";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { Announcement, AppData, Audience, Profile } from "../types";
@@ -306,20 +307,42 @@ function AnnouncementForm({
         audience === "specific_class" ? nullableUuid(classId) : null,
       is_published: true,
     };
-    const request = editingAnnouncement
-      ? supabase
+    const { data: savedAnnouncement, error } = editingAnnouncement
+      ? await supabase
           .from("announcements")
           .update(payload)
           .eq("id", editingAnnouncement.id)
-      : supabase.from("announcements").insert(payload);
-    const { error } = await request;
+          .select("id")
+          .single()
+      : await supabase
+          .from("announcements")
+          .insert(payload)
+          .select("id")
+          .single();
 
     if (error) {
       setNotice(error.message);
     } else {
-      setNotice(
-        editingAnnouncement ? "Announcement updated." : "Announcement published.",
-      );
+      let noticeMessage = editingAnnouncement
+        ? "Announcement updated."
+        : "Announcement published.";
+
+      if (!editingAnnouncement && savedAnnouncement?.id) {
+        try {
+          await sendSchoolNotification({
+            announcementId: savedAnnouncement.id,
+            type: "announcement",
+          });
+        } catch (notificationError) {
+          const message =
+            notificationError instanceof Error
+              ? notificationError.message
+              : "Unknown notification error.";
+          noticeMessage += ` Push notification not sent: ${message}`;
+        }
+      }
+
+      setNotice(noticeMessage);
       onCancel();
       onRefresh();
     }

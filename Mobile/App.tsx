@@ -1,5 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 import { Ionicons } from "@expo/vector-icons";
+import * as Notifications from "expo-notifications";
 import { useCallback, useEffect, useState } from "react";
 import {
   BackHandler,
@@ -22,6 +23,10 @@ import { roleLabels, schoolName } from "./src/constants/school";
 import { createDemoData } from "./src/data/demoData";
 import { LanguageProvider, useLanguage } from "./src/i18n/LanguageContext";
 import { emptyData, fetchSchoolData, fetchUserProfile } from "./src/lib/schoolData";
+import {
+  registerForPushNotifications,
+  unregisterCurrentPushToken,
+} from "./src/lib/pushNotifications";
 import { hasSupabaseCredentials, supabase } from "./src/lib/supabase";
 import { ScreenRouter } from "./src/navigation/ScreenRouter";
 import { getTabs } from "./src/navigation/tabs";
@@ -142,6 +147,67 @@ function SchoolApp() {
   }, [loadProfile]);
 
   useEffect(() => {
+    if (
+      !session?.user.id ||
+      !profile ||
+      profile.is_active === false
+    ) {
+      return;
+    }
+
+    void registerForPushNotifications().catch((error) => {
+      console.warn("Push notification registration failed.", error);
+    });
+  }, [profile, session?.user.id]);
+
+  useEffect(() => {
+    if (!session?.user.id || !profile) {
+      return;
+    }
+
+    const openNotification = (
+      response: Notifications.NotificationResponse,
+    ) => {
+      const notificationData = response.notification.request.content.data;
+
+      if (notificationData.type === "announcement") {
+        setNavigationTarget(null);
+        setActiveTab("announcements");
+      } else if (
+        notificationData.type === "absence" &&
+        profile.role === "parent"
+      ) {
+        const studentId =
+          typeof notificationData.studentId === "string"
+            ? notificationData.studentId
+            : undefined;
+        setNavigationTarget({ studentId, tab: "absences" });
+        setActiveTab("absences");
+      }
+    };
+
+    void Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (response) {
+          openNotification(response);
+          void Notifications.clearLastNotificationResponseAsync();
+        }
+      })
+      .catch((error) => {
+        console.warn("Notification response handling is unavailable.", error);
+      });
+
+    try {
+      const subscription =
+        Notifications.addNotificationResponseReceivedListener(openNotification);
+      return () => subscription.remove();
+    } catch (error) {
+      console.warn("Notification response listening is unavailable.", error);
+      return;
+    }
+  }, [profile, session?.user.id]);
+
+  useEffect(() => {
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
@@ -180,6 +246,12 @@ function SchoolApp() {
   };
 
   const handleSignOut = async () => {
+    try {
+      await unregisterCurrentPushToken();
+    } catch (error) {
+      console.warn("Push token removal failed.", error);
+    }
+
     await supabase.auth.signOut();
     setSession(null);
     setProfile(null);

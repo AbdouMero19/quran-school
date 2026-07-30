@@ -7,11 +7,10 @@ export const canManageSchool = (role: UserRole) =>
   role === "director" || role === "admin";
 
 export const canCreateRole = (actorRole: UserRole, targetRole: UserRole) => {
-  if (actorRole === "director") {
-    return targetRole === "admin" || targetRole === "teacher" || targetRole === "parent";
-  }
-
-  return actorRole === "admin" && targetRole === "parent";
+  return (
+    (actorRole === "director" || actorRole === "admin") &&
+    ["director", "admin", "teacher", "parent"].includes(targetRole)
+  );
 };
 
 export const formatDate = (value: string | null) => {
@@ -60,14 +59,6 @@ export const className = (data: AppData, id: string | null) => {
   }
 
   return data.classes.find((classRow) => classRow.id === id)?.name ?? "Class";
-};
-
-export const academicYearName = (data: AppData, id: string | null) => {
-  if (!id) {
-    return "No academic year";
-  }
-
-  return data.academicYears.find((year) => year.id === id)?.name ?? "Academic year";
 };
 
 export const profileName = (data: AppData, id: string | null) => {

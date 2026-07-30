@@ -20,7 +20,6 @@ import { useLanguage } from "../i18n/LanguageContext";
 import {
   createUserFromMobile,
   deleteUserFromMobile,
-  webApiUrl,
 } from "../lib/usersApi";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
@@ -29,13 +28,20 @@ import { canCreateRole, matchesSearch, titleCase } from "../utils/school";
 
 type ScreenProps = {
   data: AppData;
+  initialCreateRole?: UserRole;
   onRefresh: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
 };
 
-export function UsersScreen({ data, onRefresh, profile, setNotice }: ScreenProps) {
-  const [showForm, setShowForm] = useState(false);
+export function UsersScreen({
+  data,
+  initialCreateRole,
+  onRefresh,
+  profile,
+  setNotice,
+}: ScreenProps) {
+  const [showForm, setShowForm] = useState(Boolean(initialCreateRole));
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [approvingParentId, setApprovingParentId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -116,7 +122,12 @@ export function UsersScreen({ data, onRefresh, profile, setNotice }: ScreenProps
         }
       >
         {showForm ? (
-          <UserForm actor={profile} onRefresh={onRefresh} setNotice={setNotice} />
+          <UserForm
+            actor={profile}
+            initialRole={initialCreateRole}
+            onRefresh={onRefresh}
+            setNotice={setNotice}
+          />
         ) : null}
 
         <SearchFilterPanel
@@ -357,18 +368,24 @@ function ManagedUserEditForm({
 
 function UserForm({
   actor,
+  initialRole,
   onRefresh,
   setNotice,
 }: {
   actor: Profile;
+  initialRole?: UserRole;
   onRefresh: () => void;
   setNotice: (message: string) => void;
 }) {
   const roleOptions = useMemo<UserRole[]>(
-    () => (actor.role === "director" ? ["parent", "teacher", "admin"] : ["parent"]),
-    [actor.role],
+    () => ["parent", "teacher", "admin", "director"],
+    [],
   );
-  const [role, setRole] = useState<UserRole>(roleOptions[0]);
+  const [role, setRole] = useState<UserRole>(
+    initialRole && roleOptions.includes(initialRole)
+      ? initialRole
+      : roleOptions[0],
+  );
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -418,10 +435,6 @@ function UserForm({
 
   return (
     <View style={styles.formBox}>
-      {!webApiUrl ? (
-        <InlineNotice message="Set EXPO_PUBLIC_WEB_API_URL to your web app URL before creating users from mobile." />
-      ) : null}
-
       {errorMessage ? <InlineNotice tone="danger" message={errorMessage} /> : null}
 
       <ChoiceRow
@@ -446,7 +459,7 @@ function UserForm({
         keyboardType="phone-pad"
         label="Phone"
         onChangeText={setPhoneNumber}
-        placeholder="+213..."
+        placeholder="055..."
         value={phoneNumber}
       />
       <Field

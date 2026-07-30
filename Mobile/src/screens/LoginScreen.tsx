@@ -184,7 +184,7 @@ export function LoginScreen({
                 keyboardType="phone-pad"
                 label="Full phone number"
                 onChangeText={setPhoneNumber}
-                placeholder="+213..."
+                placeholder="055..."
                 value={phoneNumber}
               />
             </>

@@ -4,7 +4,6 @@ const demoParentOne = "demo-parent-1";
 const demoParentTwo = "demo-parent-2";
 const demoTeacherOne = "demo-teacher-1";
 const demoTeacherTwo = "demo-teacher-2";
-const demoYear = "demo-year-2026";
 const quranModule = "demo-module-quran";
 const tajweedModule = "demo-module-tajweed";
 const hadithModule = "demo-module-hadith";
@@ -57,13 +56,6 @@ export function createDemoData(currentProfile: Profile): AppData {
 
   return {
     profiles,
-    academicYears: [
-      {
-        id: demoYear,
-        name: "2025-2026",
-        is_active: true,
-      },
-    ],
     modules: [
       {
         id: quranModule,
@@ -90,7 +82,6 @@ export function createDemoData(currentProfile: Profile): AppData {
         name: "Beginners A",
         description: "Young students starting short surahs and basic adab.",
         teacher_id: teacherOne,
-        academic_year_id: demoYear,
         capacity: 18,
         current_students: 2,
         is_active: true,
@@ -100,7 +91,6 @@ export function createDemoData(currentProfile: Profile): AppData {
         name: "Intermediate B",
         description: "Students revising Juz Amma and building tajweed fluency.",
         teacher_id: demoTeacherTwo,
-        academic_year_id: demoYear,
         capacity: 20,
         current_students: 1,
         is_active: true,

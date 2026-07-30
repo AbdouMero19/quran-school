@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 
 import { supabase } from "../lib/supabase";
+import { sendSchoolNotification } from "../lib/schoolNotifications";
 import { markAbsenceSeen } from "../lib/readReceipts";
 import { useLanguage } from "../i18n/LanguageContext";
 import {
@@ -24,6 +25,7 @@ import type {
   StudentAbsence,
   StudentContact,
   StudentGender,
+  StudentStatus,
 } from "../types";
 import {
   CalendarField,
@@ -36,7 +38,6 @@ import {
   SmallButton,
 } from "./ui";
 import {
-  academicYearName,
   canManageSchool,
   className,
   formatDate,
@@ -466,20 +467,41 @@ function AbsenceForm({
     setIsSubmitting(true);
     setNotice("");
 
-    const { error } = await supabase.from("student_absences").insert({
-      student_id: student.id,
-      class_id: student.class_id,
-      teacher_id: teacherId,
-      absence_date: absenceDate || todayIsoDate(),
-      notes: notes.trim() || null,
-    });
+    const { data: createdAbsence, error } = await supabase
+      .from("student_absences")
+      .insert({
+        student_id: student.id,
+        class_id: student.class_id,
+        teacher_id: teacherId,
+        absence_date: absenceDate || todayIsoDate(),
+        notes: notes.trim() || null,
+      })
+      .select("id")
+      .single();
 
     if (error) {
       setNotice(error.message);
     } else {
+      let noticeMessage = "Absence recorded.";
+
+      if (createdAbsence?.id) {
+        try {
+          await sendSchoolNotification({
+            absenceId: createdAbsence.id,
+            type: "absence",
+          });
+        } catch (notificationError) {
+          const message =
+            notificationError instanceof Error
+              ? notificationError.message
+              : "Unknown notification error.";
+          noticeMessage += ` Parent notification not sent: ${message}`;
+        }
+      }
+
       setAbsenceDate(todayIsoDate());
       setNotes("");
-      setNotice("Absence recorded.");
+      setNotice(noticeMessage);
       onCreated();
     }
 
@@ -602,6 +624,74 @@ function StudentManagementControls({
         />
       </DetailSection>
     </>
+  );
+}
+
+function StudentStatusControls({
+  onCompleted,
+  onDirtyChange,
+  setNotice,
+  student,
+}: {
+  onCompleted: () => void;
+  onDirtyChange: (isDirty: boolean) => void;
+  setNotice: (message: string) => void;
+  student: Student;
+}) {
+  const initialStatus = (student.status ?? "active") as Exclude<
+    StudentStatus,
+    "pending"
+  >;
+  const [status, setStatus] = useState(initialStatus);
+  const [isSaving, setIsSaving] = useState(false);
+  const hasStatusChange = status !== initialStatus;
+
+  useEffect(() => {
+    onDirtyChange(hasStatusChange);
+  }, [hasStatusChange, onDirtyChange]);
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    setNotice("");
+
+    const { error } = await supabase.rpc("update_student_status", {
+      target_status: status,
+      target_student_id: student.id,
+    });
+
+    if (error) {
+      setNotice(error.message);
+      setIsSaving(false);
+      return;
+    }
+
+    onDirtyChange(false);
+    setNotice("Student status updated.");
+    onCompleted();
+    setIsSaving(false);
+  };
+
+  return (
+    <DetailSection title="Change status">
+      <ChoiceRow
+        choices={[
+          { label: "Active", value: "active" },
+          { label: "Inactive", value: "inactive" },
+          { label: "Graduated", value: "graduated" },
+          { label: "Withdrawn", value: "withdrawn" },
+        ]}
+        label="Status"
+        onChange={(value) =>
+          setStatus(value as Exclude<StudentStatus, "pending">)
+        }
+        value={status}
+      />
+      <PrimaryButton
+        disabled={isSaving || !hasStatusChange}
+        label={isSaving ? "Saving..." : "Save status"}
+        onPress={() => void handleSave()}
+      />
+    </DetailSection>
   );
 }
 
@@ -1087,11 +1177,14 @@ export function StudentDetailModal({
   const [editingContactId, setEditingContactId] = useState<string | null>(null);
   const [hasUnsavedManagementChanges, setHasUnsavedManagementChanges] =
     useState(false);
+  const [hasUnsavedStatusChanges, setHasUnsavedStatusChanges] =
+    useState(false);
   useEffect(() => {
     setIsEditingStudent(false);
     setEditingParentId(null);
     setEditingContactId(null);
     setHasUnsavedManagementChanges(false);
+    setHasUnsavedStatusChanges(false);
   }, [student?.id]);
   const parents = student
     ? studentParentIds(data, student)
@@ -1127,6 +1220,7 @@ export function StudentDetailModal({
   const linkedParentCount = student ? studentParentIds(data, student).length : 0;
   const contactCount = linkedParentCount + standaloneContacts.length;
   const needsApproval = student?.status === "pending";
+  const canChangeStatus = profile.role !== "parent" && !needsApproval;
 
   const handleAbsenceSeen = async (absenceId: string) => {
     try {
@@ -1141,7 +1235,9 @@ export function StudentDetailModal({
 
   return (
     <DetailModal
-      hasUnsavedChanges={hasUnsavedManagementChanges}
+      hasUnsavedChanges={
+        hasUnsavedManagementChanges || hasUnsavedStatusChanges
+      }
       onClose={onClose}
       subtitle={student ? className(data, student.class_id) : undefined}
       title={student ? studentName(student) : "Student"}
@@ -1200,6 +1296,19 @@ export function StudentDetailModal({
                 onRefresh();
               }}
               onDirtyChange={setHasUnsavedManagementChanges}
+              setNotice={setNotice}
+              student={student}
+            />
+          ) : null}
+
+          {canChangeStatus ? (
+            <StudentStatusControls
+              onCompleted={() => {
+                setHasUnsavedStatusChanges(false);
+                onClose();
+                onRefresh();
+              }}
+              onDirtyChange={setHasUnsavedStatusChanges}
               setNotice={setNotice}
               student={student}
             />
@@ -1533,7 +1642,6 @@ export function ClassDetailModal({
   return (
     <DetailModal
       onClose={onClose}
-      subtitle={classRow ? academicYearName(data, classRow.academic_year_id) : undefined}
       title={classRow?.name ?? "Class"}
       visible={Boolean(classRow)}
     >

@@ -7,7 +7,6 @@ const rawSupabaseUrl =
 const supabaseUrl = rawSupabaseUrl
   .replace(/\/rest\/v1\/?$/, "")
   .replace(/\/$/, "");
-const webApiUrl = (process.env.EXPO_PUBLIC_WEB_API_URL ?? "").replace(/\/$/, "");
 const schoolName = "مدرسة الفضيل الورثيلاني";
 const easProjectId = "d9a7396b-4295-450c-81a4-731ad9dde309";
 
@@ -40,7 +39,17 @@ const config: ExpoConfig = {
   web: {
     favicon: "./assets/favicon.png",
   },
-  plugins: ["expo-font", "@react-native-community/datetimepicker"],
+  plugins: [
+    "expo-font",
+    "@react-native-community/datetimepicker",
+    [
+      "expo-notifications",
+      {
+        color: "#168f7d",
+        defaultChannel: "school-updates",
+      },
+    ],
+  ],
   extra: {
     eas: {
       projectId: easProjectId,
@@ -48,7 +57,6 @@ const config: ExpoConfig = {
     projectRef,
     supabaseUrl,
     supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "",
-    webApiUrl,
   },
 };
 

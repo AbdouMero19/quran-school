@@ -1,0 +1,7 @@
+project_id = "quran-school"
+
+[functions.manage-users]
+verify_jwt = true
+
+[functions.send-school-notification]
+verify_jwt = true

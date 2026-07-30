@@ -9,6 +9,19 @@ import { getHomeItems, type TabItem } from "../navigation/tabs";
 import { styles } from "../theme/styles";
 import type { AppData, Profile, TabKey } from "../types";
 
+function getCurrentWeekBounds() {
+  const now = new Date();
+  const weekStart = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - now.getDay(),
+  );
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekStart.getDate() + 7);
+
+  return { weekEnd, weekStart };
+}
+
 function HomeTile({
   item,
   notificationCount,
@@ -85,8 +98,21 @@ export function OverviewScreen({
     profile.role === "parent"
       ? data.absences.filter((absence) => !absenceReadIds.has(absence.id)).length
       : 0;
+  const { weekEnd, weekStart } = getCurrentWeekBounds();
   const recentAnnouncements = data.announcements
-    .filter((announcement) => announcement.is_published === true)
+    .filter((announcement) => {
+      if (announcement.is_published !== true) {
+        return false;
+      }
+
+      const announcementDate = new Date(announcement.published_at ?? "");
+
+      return (
+        !Number.isNaN(announcementDate.getTime()) &&
+        announcementDate >= weekStart &&
+        announcementDate < weekEnd
+      );
+    })
     .slice(0, 2);
   const notificationCounts: Partial<Record<TabKey, number>> = {
     announcements: unreadAnnouncementCount,
@@ -124,10 +150,10 @@ export function OverviewScreen({
             onPress={() => onSelectTab("announcements")}
           />
         }
-        title="Recent announcements"
+        title="This week's announcements"
       >
         {recentAnnouncements.length === 0 ? (
-          <EmptyState text="No announcements yet." />
+          <EmptyState text="No announcements this week." />
         ) : (
           recentAnnouncements.map((announcement) => (
             <AnnouncementCard

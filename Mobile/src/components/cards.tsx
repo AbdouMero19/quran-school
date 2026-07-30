@@ -4,7 +4,6 @@ import { styles } from "../theme/styles";
 import { useLanguage } from "../i18n/LanguageContext";
 import type { Announcement, AppData, ClassRow, Grade, Module, Student } from "../types";
 import {
-  academicYearName,
   className,
   formatDate,
   profileName,
@@ -82,9 +81,6 @@ export function ClassCard({
       </View>
       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
         {translate("Teacher")}: {profileName(data, classRow.teacher_id)}
-      </Text>
-      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
-        {translate("Academic year")}: {academicYearName(data, classRow.academic_year_id)}
       </Text>
       {classRow.description ? (
         <Text style={[styles.itemBody, isRTL && styles.rtlText]}>{classRow.description}</Text>

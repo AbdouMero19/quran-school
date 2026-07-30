@@ -1,7 +1,6 @@
 import { emptyData } from "../constants/school";
 import { createDemoData } from "../data/demoData";
 import type {
-  AcademicYear,
   AbsenceRead,
   Announcement,
   AnnouncementRead,
@@ -79,7 +78,6 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
   ).catch(() => (isAdminLike ? [] : [currentProfile]));
 
   const [
-    academicYears,
     modules,
     classes,
     students,
@@ -92,14 +90,6 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     announcementReads,
     absenceReads,
   ] = await Promise.all([
-    readAllRows<AcademicYear>((from, to) =>
-      supabase
-        .from("academic_years")
-        .select("id, name, is_active")
-        .order("start_date", { ascending: false })
-        .order("id")
-        .range(from, to),
-    ),
     readAllRows<Module>((from, to) =>
       supabase
         .from("modules")
@@ -112,7 +102,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
       supabase
         .from("classes")
         .select(
-          "id, name, description, teacher_id, academic_year_id, capacity, current_students, is_active",
+          "id, name, description, teacher_id, capacity, current_students, is_active",
         )
         .order("name")
         .order("id")
@@ -204,7 +194,6 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
 
   const schoolData = {
     profiles: profileRows,
-    academicYears,
     modules,
     classes,
     students,

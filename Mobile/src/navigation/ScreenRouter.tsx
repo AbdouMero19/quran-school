@@ -1,5 +1,6 @@
 import { AnnouncementsScreen } from "../screens/AnnouncementsScreen";
 import { AbsencesScreen } from "../screens/AbsencesScreen";
+import { AttendanceScreen } from "../screens/AttendanceScreen";
 import { ClassesScreen } from "../screens/ClassesScreen";
 import { GradesScreen } from "../screens/GradesScreen";
 import { OverviewScreen } from "../screens/OverviewScreen";
@@ -72,6 +73,9 @@ export function ScreenRouter({
         onOpenStudentGrades={(studentId) =>
           onNavigate({ studentId, tab: "grades" })
         }
+        onCreateParent={() =>
+          onNavigate({ createRole: "parent", tab: "users" })
+        }
         onRefresh={onRefresh}
         profile={profile}
         setNotice={setNotice}
@@ -83,6 +87,11 @@ export function ScreenRouter({
     return (
       <UsersScreen
         data={data}
+        initialCreateRole={
+          navigationTarget?.tab === "users"
+            ? navigationTarget.createRole
+            : undefined
+        }
         onRefresh={onRefresh}
         profile={profile}
         setNotice={setNotice}
@@ -135,6 +144,17 @@ export function ScreenRouter({
             ? navigationTarget.studentId
             : undefined
         }
+        onRefresh={onRefresh}
+        profile={profile}
+        setNotice={setNotice}
+      />
+    );
+  }
+
+  if (activeTab === "attendance" && profile.role !== "parent") {
+    return (
+      <AttendanceScreen
+        data={data}
         onRefresh={onRefresh}
         profile={profile}
         setNotice={setNotice}

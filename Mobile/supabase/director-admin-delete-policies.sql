@@ -162,12 +162,6 @@ create policy "Directors and admins can delete modules"
   for delete
   using (public.current_user_role() in ('director', 'admin'));
 
-drop policy if exists "Directors and admins can delete academic years" on public.academic_years;
-create policy "Directors and admins can delete academic years"
-  on public.academic_years
-  for delete
-  using (public.current_user_role() in ('director', 'admin'));
-
 grant delete on table
   public.students,
   public.classes,
@@ -176,8 +170,7 @@ grant delete on table
   public.class_schedules,
   public.student_absences,
   public.student_contacts,
-  public.modules,
-  public.academic_years
+  public.modules
 to authenticated;
 
 grant update on table

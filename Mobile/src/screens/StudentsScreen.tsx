@@ -23,6 +23,7 @@ import {
 } from "../constants/school";
 import { usePagination } from "../hooks/usePagination";
 import { useLanguage } from "../i18n/LanguageContext";
+import { exportStudentsToExcel } from "../lib/studentExport";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type {
@@ -46,6 +47,7 @@ import {
 type ScreenProps = {
   data: AppData;
   initialClassFilter?: string;
+  onCreateParent: () => void;
   onOpenStudentAbsences: (studentId: string) => void;
   onOpenStudentGrades: (studentId: string) => void;
   onRefresh: () => void;
@@ -97,17 +99,20 @@ function normalizeContactIdentifier(value: string) {
 export function StudentsScreen({
   data,
   initialClassFilter,
+  onCreateParent,
   onOpenStudentAbsences,
   onOpenStudentGrades,
   onRefresh,
   profile,
   setNotice,
 }: ScreenProps) {
+  const { translate } = useLanguage();
   const [showForm, setShowForm] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("__all");
   const [classFilter, setClassFilter] = useState(initialClassFilter ?? "__all");
+  const [isExporting, setIsExporting] = useState(false);
   const canRegister = profile.role === "parent" || canManageSchool(profile.role);
   const visibleStudents =
     profile.role === "parent"
@@ -142,6 +147,29 @@ export function StudentsScreen({
     filteredStudents,
     `${query}\u0000${statusFilter}\u0000${classFilter}`,
   );
+  const handleExport = async () => {
+    if (isExporting || filteredStudents.length === 0) {
+      return;
+    }
+
+    setIsExporting(true);
+    setNotice("");
+
+    try {
+      const fileName = await exportStudentsToExcel(data, filteredStudents);
+      setNotice(
+        `${filteredStudents.length} students exported to ${fileName}.`,
+      );
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Could not create the Excel file.",
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   return (
     <View style={styles.stack}>
@@ -164,17 +192,40 @@ export function StudentsScreen({
       <Section
         title={profile.role === "parent" ? "My children" : "Students"}
         action={
-          canRegister ? (
-            <SmallButton
-              label={showForm ? "Close" : "Register child"}
-              onPress={() => setShowForm((value) => !value)}
-            />
-          ) : undefined
+          <View style={styles.studentSectionActions}>
+            <Pressable
+              accessibilityLabel={translate("Export students to Excel")}
+              accessibilityRole="button"
+              accessibilityState={{
+                busy: isExporting,
+                disabled: filteredStudents.length === 0,
+              }}
+              disabled={isExporting || filteredStudents.length === 0}
+              onPress={() => void handleExport()}
+              style={[
+                styles.excelExportButton,
+                (isExporting || filteredStudents.length === 0) &&
+                  styles.buttonDisabled,
+              ]}
+            >
+              <Ionicons color="#ffffff" name="download-outline" size={17} />
+              <Text style={styles.excelExportButtonText}>
+                {translate(isExporting ? "Exporting..." : "Export Excel")}
+              </Text>
+            </Pressable>
+            {canRegister ? (
+              <SmallButton
+                label={showForm ? "Close" : "Register child"}
+                onPress={() => setShowForm((value) => !value)}
+              />
+            ) : null}
+          </View>
         }
       >
         {showForm ? (
           <StudentForm
             data={data}
+            onCreateParent={onCreateParent}
             onRefresh={onRefresh}
             profile={profile}
             setNotice={setNotice}
@@ -252,10 +303,14 @@ export function StudentsScreen({
 
 function StudentForm({
   data,
+  onCreateParent,
   onRefresh,
   profile,
   setNotice,
-}: Pick<ScreenProps, "data" | "onRefresh" | "profile" | "setNotice">) {
+}: Pick<
+  ScreenProps,
+  "data" | "onCreateParent" | "onRefresh" | "profile" | "setNotice"
+>) {
   const { isRTL, translate } = useLanguage();
   const isParentRegistration = profile.role === "parent";
   const parents = data.profiles.filter(
@@ -296,6 +351,7 @@ function StudentForm({
     useState<ParentRelationship>("other");
   const [showContactMenu, setShowContactMenu] = useState(false);
   const [showExistingParentForm, setShowExistingParentForm] = useState(false);
+  const [showManagerParentSearch, setShowManagerParentSearch] = useState(false);
   const [classId, setClassId] = useState("");
   const [contactDrafts, setContactDrafts] = useState<ContactDraft[]>([]);
   const [missingParentSuggestion, setMissingParentSuggestion] =
@@ -336,6 +392,7 @@ function StudentForm({
     setExistingParentRelationship("other");
     setShowContactMenu(false);
     setShowExistingParentForm(false);
+    setShowManagerParentSearch(false);
     setContactDrafts([]);
     setMissingParentSuggestion(null);
     setNotes("");
@@ -622,6 +679,10 @@ function StudentForm({
             onChange={setParentId}
             value={parentId}
           />
+          <SmallButton
+            label="Create new parent"
+            onPress={onCreateParent}
+          />
           <ChoiceRow
             choices={relationshipChoices}
             label="Relationship"
@@ -630,6 +691,33 @@ function StudentForm({
             }
             value={primaryParentRelationship}
           />
+          <ChoiceRow
+            choices={[{ label: "No class", value: "" }, ...classChoices]}
+            emptyText="No classes available."
+            label="Class"
+            onChange={setClassId}
+            value={classId}
+          />
+        </>
+      )}
+
+      {!isParentRegistration && showManagerParentSearch ? (
+        <View style={styles.contactDraft}>
+          <View style={[styles.itemHeader, isRTL && styles.rtlRow]}>
+            <Text style={[styles.fieldLabel, isRTL && styles.rtlText]}>
+              {translate("Parent account contacts")}
+            </Text>
+            <Pressable
+              accessibilityLabel={translate("Close parent search")}
+              onPress={() => {
+                setSecondaryParentSearch("");
+                setShowManagerParentSearch(false);
+              }}
+              style={styles.contactRemoveButton}
+            >
+              <Ionicons color="#64748b" name="close" size={20} />
+            </Pressable>
+          </View>
           <Field
             label="Search additional parents"
             onChangeText={setSecondaryParentSearch}
@@ -666,15 +754,8 @@ function StudentForm({
                 />
               </View>
             ))}
-          <ChoiceRow
-            choices={[{ label: "No class", value: "" }, ...classChoices]}
-            emptyText="No classes available."
-            label="Class"
-            onChange={setClassId}
-            value={classId}
-          />
-        </>
-      )}
+        </View>
+      ) : null}
 
       {missingParentSuggestion ? (
         <View style={styles.contactSuggestion}>
@@ -748,10 +829,10 @@ function StudentForm({
           />
         </View>
       ))}
-      {isParentRegistration ? (
-        showContactMenu ? (
-          <View style={styles.contactDraft}>
-            {!showExistingParentForm ? (
+      {showContactMenu ? (
+        <View style={styles.contactDraft}>
+          {isParentRegistration ? (
+            !showExistingParentForm ? (
               <PrimaryButton
                 label="Add parent account"
                 onPress={() => {
@@ -759,37 +840,35 @@ function StudentForm({
                   setShowContactMenu(false);
                 }}
               />
-            ) : null}
+            ) : null
+          ) : (
             <PrimaryButton
-              label="Add contact-only person"
+              label="Search parent account"
               onPress={() => {
-                setContactDrafts((current) => [
-                  ...current,
-                  createContactDraft(),
-                ]);
+                setShowManagerParentSearch(true);
                 setShowContactMenu(false);
               }}
             />
-            <PrimaryButton
-              label="Cancel"
-              onPress={() => setShowContactMenu(false)}
-            />
-          </View>
-        ) : (
-          <SmallButton
-            label="Add contact"
-            onPress={() => setShowContactMenu(true)}
+          )}
+          <PrimaryButton
+            label="Add contact-only person"
+            onPress={() => {
+              setContactDrafts((current) => [
+                ...current,
+                createContactDraft(),
+              ]);
+              setShowContactMenu(false);
+            }}
           />
-        )
+          <PrimaryButton
+            label="Cancel"
+            onPress={() => setShowContactMenu(false)}
+          />
+        </View>
       ) : (
         <SmallButton
-          label="Add contact-only person"
-          onPress={() =>
-            setContactDrafts((current) => [
-              ...current,
-              createContactDraft(),
-            ])
-          }
+          label="Add contact"
+          onPress={() => setShowContactMenu(true)}
         />
       )}
 

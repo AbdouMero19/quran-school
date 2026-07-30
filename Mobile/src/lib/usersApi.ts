@@ -1,16 +1,9 @@
-import Constants from "expo-constants";
-
 import type { UserRole } from "../types";
-import { supabase } from "./supabase";
-
-type ExpoExtra = {
-  webApiUrl?: string;
-};
-
-type ExpoConfigWithHost = {
-  extra?: ExpoExtra;
-  hostUri?: string;
-};
+import {
+  supabase,
+  supabaseAnonKey,
+  supabaseUrl,
+} from "./supabase";
 
 type CreateUserInput = {
   email: string;
@@ -21,23 +14,15 @@ type CreateUserInput = {
 };
 
 type ApiResponse = {
+  code?: string;
   error?: string;
+  message?: string;
 };
 
-const expoConfig = (Constants.expoConfig ?? {}) as ExpoConfigWithHost;
-const extra = (expoConfig.extra ?? {}) as ExpoExtra;
-const configuredWebApiUrl = extra.webApiUrl?.replace(/\/$/, "") ?? "";
-const expoHost = expoConfig.hostUri?.split(":")[0] ?? "";
-const devWebApiUrl = expoHost ? `http://${expoHost}:3001` : "";
-export const webApiUrl = configuredWebApiUrl || devWebApiUrl;
-
-export async function createUserFromMobile(input: CreateUserInput) {
-  if (!webApiUrl) {
-    throw new Error(
-      "Set EXPO_PUBLIC_WEB_API_URL to your web app URL so mobile can create users.",
-    );
-  }
-
+async function requestUserManagement(
+  method: "POST" | "DELETE",
+  body: CreateUserInput | { userId: string },
+) {
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
 
@@ -45,46 +30,43 @@ export async function createUserFromMobile(input: CreateUserInput) {
     throw new Error("Your session expired. Sign in again.");
   }
 
-  const response = await fetch(`${webApiUrl}/api/users`, {
-    method: "POST",
+  const response = await fetch(`${supabaseUrl}/functions/v1/manage-users`, {
+    method,
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
+      apikey: supabaseAnonKey,
     },
-    body: JSON.stringify(input),
+    body: JSON.stringify(body),
   });
-  const payload = (await response.json()) as ApiResponse;
+  const responseText = await response.text();
+  let payload: ApiResponse = {};
+
+  try {
+    payload = responseText ? (JSON.parse(responseText) as ApiResponse) : {};
+  } catch {
+    payload = {};
+  }
 
   if (!response.ok) {
-    throw new Error(payload.error ?? "Could not create user.");
+    const unavailableMessage =
+      response.status === 404
+        ? "The Supabase user-management function is not deployed."
+        : "";
+    throw new Error(
+      payload.error ||
+        payload.message ||
+        unavailableMessage ||
+        responseText ||
+        `Could not manage this user (HTTP ${response.status}).`,
+    );
   }
 }
 
+export async function createUserFromMobile(input: CreateUserInput) {
+  await requestUserManagement("POST", input);
+}
+
 export async function deleteUserFromMobile(userId: string) {
-  if (!webApiUrl) {
-    throw new Error(
-      "Set EXPO_PUBLIC_WEB_API_URL to your web app URL so mobile can delete users.",
-    );
-  }
-
-  const { data: sessionData } = await supabase.auth.getSession();
-  const token = sessionData.session?.access_token;
-
-  if (!token) {
-    throw new Error("Your session expired. Sign in again.");
-  }
-
-  const response = await fetch(`${webApiUrl}/api/users`, {
-    method: "DELETE",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ userId }),
-  });
-  const payload = (await response.json()) as ApiResponse;
-
-  if (!response.ok) {
-    throw new Error(payload.error ?? "Could not delete user.");
-  }
+  await requestUserManagement("DELETE", { userId });
 }

@@ -21,6 +21,7 @@ export type TabKey =
   | "classes"
   | "schedule"
   | "grades"
+  | "attendance"
   | "absences"
   | "announcements"
   | "stats"
@@ -35,6 +36,10 @@ export type ScreenNavigationTarget =
       classId?: string;
       studentId?: string;
       tab: "grades" | "absences";
+    }
+  | {
+      createRole?: UserRole;
+      tab: "users";
     };
 
 export type Profile = {
@@ -42,12 +47,6 @@ export type Profile = {
   role: UserRole;
   full_name: string;
   phone_number: string | null;
-  is_active: boolean | null;
-};
-
-export type AcademicYear = {
-  id: string;
-  name: string;
   is_active: boolean | null;
 };
 
@@ -63,7 +62,6 @@ export type ClassRow = {
   name: string;
   description: string | null;
   teacher_id: string | null;
-  academic_year_id: string | null;
   capacity: number | null;
   current_students: number | null;
   is_active: boolean | null;
@@ -158,7 +156,6 @@ export type AbsenceRead = {
 
 export type AppData = {
   profiles: Profile[];
-  academicYears: AcademicYear[];
   modules: Module[];
   classes: ClassRow[];
   students: Student[];

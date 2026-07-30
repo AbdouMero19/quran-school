@@ -19,7 +19,6 @@ import { styles } from "../theme/styles";
 import type { AppData, ClassRow, Profile } from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
 import {
-  academicYearName,
   canManageSchool,
   isParentOfStudent,
   matchesSearch,
@@ -91,7 +90,6 @@ export function ClassesScreen({
             classRow.name,
             classRow.description,
             profileName(data, classRow.teacher_id),
-            academicYearName(data, classRow.academic_year_id),
             classRow.capacity,
             classRow.current_students,
           ),
@@ -256,27 +254,16 @@ function ClassForm({
   const teachers = data.profiles.filter(
     (person) => person.role === "teacher" && isUuid(person.id),
   );
-  const activeYear =
-    data.academicYears.find((year) => year.is_active && isUuid(year.id)) ??
-    data.academicYears.find((year) => isUuid(year.id));
   const teacherChoices = teachers.map((teacher) => ({
     label: teacher.full_name,
     value: teacher.id,
     detail: "Teacher",
-  }));
-  const yearChoices = data.academicYears.filter((year) => isUuid(year.id)).map((year) => ({
-    label: year.name,
-    value: year.id,
-    detail: year.is_active ? "Active year" : "Academic year",
   }));
   const [name, setName] = useState(editingClass?.name ?? "");
   const [capacity, setCapacity] = useState(String(editingClass?.capacity ?? 30));
   const [description, setDescription] = useState(editingClass?.description ?? "");
   const [teacherId, setTeacherId] = useState(
     editingClass?.teacher_id ?? teacherChoices[0]?.value ?? "",
-  );
-  const [academicYearId, setAcademicYearId] = useState(
-    editingClass?.academic_year_id ?? activeYear?.id ?? "",
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -289,7 +276,6 @@ function ClassForm({
       capacity: Number.parseInt(capacity, 10) || 30,
       description: description.trim() || null,
       teacher_id: nullableUuid(teacherId),
-      academic_year_id: nullableUuid(academicYearId),
     };
     const request = editingClass
       ? supabase.from("classes").update(payload).eq("id", editingClass.id)
@@ -322,13 +308,6 @@ function ClassForm({
         label="Teacher"
         onChange={setTeacherId}
         value={teacherId}
-      />
-      <ChoiceRow
-        choices={yearChoices}
-        emptyText="No academic years available."
-        label="Academic year"
-        onChange={setAcademicYearId}
-        value={academicYearId}
       />
       <Field
         label="Description"

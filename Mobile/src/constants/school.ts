@@ -11,7 +11,6 @@ export const schoolName = "مدرسة الفضيل الورثيلاني";
 
 export const emptyData: AppData = {
   profiles: [],
-  academicYears: [],
   modules: [],
   classes: [],
   students: [],
