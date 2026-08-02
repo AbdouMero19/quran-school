@@ -271,8 +271,8 @@ Deno.serve(async (request) => {
       ? `${student.first_name} ${student.last_name}`.trim()
       : "Your student";
 
-    notificationTitle = "Student absence";
-    notificationBody = `${studentName} was marked absent on ${absence.absence_date}.`;
+    notificationTitle = "\u063a\u064a\u0627\u0628 \u0627\u0644\u0637\u0627\u0644\u0628";
+    notificationBody = `\u062a\u0645 \u062a\u0633\u062c\u064a\u0644 \u063a\u064a\u0627\u0628 ${studentName} \u0628\u062a\u0627\u0631\u064a\u062e ${absence.absence_date}.`;
     notificationData = {
       absenceId: absence.id,
       studentId: absence.student_id,

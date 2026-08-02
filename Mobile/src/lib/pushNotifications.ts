@@ -29,7 +29,7 @@ export async function registerForPushNotifications() {
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync(notificationChannelId, {
       importance: Notifications.AndroidImportance.HIGH,
-      name: "School updates",
+      name: "\u062a\u062d\u062f\u064a\u062b\u0627\u062a \u0627\u0644\u0645\u062f\u0631\u0633\u0629",
       sound: "default",
       vibrationPattern: [0, 250, 250, 250],
     });
