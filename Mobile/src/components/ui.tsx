@@ -225,7 +225,7 @@ export function PaginationControls({
           >
             <Ionicons
               color="#126f62"
-              name={isRTL ? "chevron-forward" : "chevron-back"}
+              name="chevron-back"
               size={20}
             />
           </Pressable>
@@ -245,7 +245,7 @@ export function PaginationControls({
           >
             <Ionicons
               color="#126f62"
-              name={isRTL ? "chevron-back" : "chevron-forward"}
+              name="chevron-forward"
               size={20}
             />
           </Pressable>

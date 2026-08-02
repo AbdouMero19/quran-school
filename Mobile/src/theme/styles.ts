@@ -1170,7 +1170,7 @@ export const styles = StyleSheet.create({
     writingDirection: "rtl",
   },
   rtlRow: {
-    flexDirection: "row-reverse",
+    flexDirection: "row",
   },
   rtlInput: {
     textAlign: "right",
