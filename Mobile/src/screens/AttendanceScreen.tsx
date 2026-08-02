@@ -27,6 +27,7 @@ import {
 type ScreenProps = {
   data: AppData;
   onRefresh: () => void;
+  onScrollToTop: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
 };
@@ -48,6 +49,7 @@ const sortStudents = (students: Student[]) =>
 export function AttendanceScreen({
   data,
   onRefresh,
+  onScrollToTop,
   profile,
   setNotice,
 }: ScreenProps) {
@@ -228,7 +230,7 @@ export function AttendanceScreen({
 
   return (
     <View style={styles.stack}>
-      <Section title="Take attendance">
+      <Section title="Mark absences">
         {availableClasses.length === 0 ? (
           <EmptyState
             text={
@@ -250,7 +252,7 @@ export function AttendanceScreen({
                 value={classId}
               />
               <CalendarField
-                label="Attendance date"
+                label="Absence date"
                 maxDate={todayIsoDate()}
                 onChange={handleDateChange}
                 value={attendanceDate}
@@ -377,6 +379,7 @@ export function AttendanceScreen({
                     <PaginationControls
                       currentPage={pagination.currentPage}
                       onPageChange={pagination.setPage}
+                      onPageNavigation={onScrollToTop}
                       onPageSizeChange={pagination.setPageSize}
                       pageSize={pagination.pageSize}
                       totalItems={pagination.totalItems}

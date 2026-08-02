@@ -119,7 +119,7 @@ declare
   new_contact_id uuid;
 begin
   if not public.can_manage_student_contacts(target_student_id) then
-    raise exception 'You cannot manage contacts for this child.';
+    raise exception 'You cannot manage contacts for this student.';
   end if;
 
   if nullif(trim(coalesce(target_email, '')), '') is null
@@ -214,7 +214,7 @@ begin
   for update;
 
   if public.student_contact_count(target_student_id) <= 1 then
-    raise exception 'Every child must have at least one contact.';
+    raise exception 'Every student must have at least one contact.';
   end if;
 
   delete from public.student_contacts
@@ -236,7 +236,7 @@ declare
   replacement_parent_id uuid;
 begin
   if not public.can_manage_student_contacts(target_student_id) then
-    raise exception 'You cannot manage contacts for this child.';
+    raise exception 'You cannot manage contacts for this student.';
   end if;
 
   select students.parent_id
@@ -259,7 +259,7 @@ begin
   end if;
 
   if public.student_contact_count(target_student_id) <= 1 then
-    raise exception 'Every child must have at least one contact.';
+    raise exception 'Every student must have at least one contact.';
   end if;
 
   if current_primary_parent_id = target_parent_id then
@@ -310,7 +310,7 @@ begin
   end if;
 
   if public.student_contact_count(old.student_id) <= 1 then
-    raise exception 'Every child must have at least one contact.';
+    raise exception 'Every student must have at least one contact.';
   end if;
 
   return old;
@@ -342,7 +342,7 @@ begin
   end if;
 
   if public.student_contact_count(old.student_id) <= 1 then
-    raise exception 'Every child must have at least one contact.';
+    raise exception 'Every student must have at least one contact.';
   end if;
 
   return old;

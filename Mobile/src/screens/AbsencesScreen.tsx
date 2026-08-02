@@ -33,8 +33,9 @@ import {
 type ScreenProps = {
   data: AppData;
   initialClassFilter?: string;
-  initialStudentFilter?: string;
+  initialStudentId?: string;
   onRefresh: () => void;
+  onScrollToTop: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
 };
@@ -68,14 +69,15 @@ function dateMatchesPeriod(date: string, period: PeriodFilter) {
 export function AbsencesScreen({
   data,
   initialClassFilter,
-  initialStudentFilter,
+  initialStudentId,
   onRefresh,
+  onScrollToTop,
   profile,
   setNotice,
 }: ScreenProps) {
   const { isRTL, translate } = useLanguage();
   const initialStudent = data.students.find(
-    (student) => student.id === initialStudentFilter,
+    (student) => student.id === initialStudentId,
   );
   const [query, setQuery] = useState(
     initialStudent ? studentName(initialStudent) : "",
@@ -113,14 +115,14 @@ export function AbsencesScreen({
     }
 
     if (profile.role === "parent") {
-      const childIds = new Set(
+      const studentIds = new Set(
         data.students
           .filter((student) => isParentOfStudent(data, student, profile.id))
           .map((student) => student.id),
       );
 
       return sortAbsences(
-        data.absences.filter((absence) => childIds.has(absence.student_id)),
+        data.absences.filter((absence) => studentIds.has(absence.student_id)),
       );
     }
 
@@ -328,6 +330,7 @@ export function AbsencesScreen({
             <PaginationControls
               currentPage={pagination.currentPage}
               onPageChange={pagination.setPage}
+              onPageNavigation={onScrollToTop}
               onPageSizeChange={pagination.setPageSize}
               pageSize={pagination.pageSize}
               totalItems={pagination.totalItems}

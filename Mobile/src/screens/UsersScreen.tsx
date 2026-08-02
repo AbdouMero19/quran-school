@@ -20,16 +20,19 @@ import { useLanguage } from "../i18n/LanguageContext";
 import {
   createUserFromMobile,
   deleteUserFromMobile,
+  updateUserFromMobile,
 } from "../lib/usersApi";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, Profile, UserRole } from "../types";
+import { normalizeAlgerianPhone, toLocalAlgerianPhone } from "../utils/phone";
 import { canCreateRole, matchesSearch, titleCase } from "../utils/school";
 
 type ScreenProps = {
   data: AppData;
   initialCreateRole?: UserRole;
   onRefresh: () => void;
+  onScrollToTop: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
 };
@@ -38,6 +41,7 @@ export function UsersScreen({
   data,
   initialCreateRole,
   onRefresh,
+  onScrollToTop,
   profile,
   setNotice,
 }: ScreenProps) {
@@ -210,6 +214,7 @@ export function UsersScreen({
             <PaginationControls
               currentPage={pagination.currentPage}
               onPageChange={pagination.setPage}
+              onPageNavigation={onScrollToTop}
               onPageSizeChange={pagination.setPageSize}
               pageSize={pagination.pageSize}
               totalItems={pagination.totalItems}
@@ -320,29 +325,27 @@ function ManagedUserEditForm({
   user: Profile;
 }) {
   const [fullName, setFullName] = useState(user.full_name);
-  const [phoneNumber, setPhoneNumber] = useState(user.phone_number ?? "");
+  const [phoneNumber, setPhoneNumber] = useState(toLocalAlgerianPhone(user.phone_number));
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async () => {
     setIsSaving(true);
     setNotice("");
-    const { error } = await supabase.rpc("update_managed_profile", {
-      target_full_name: fullName.trim(),
-      target_is_active: user.is_active !== false,
-      target_phone_number: phoneNumber.trim() || null,
-      target_user_id: user.id,
-    });
-
-    if (error) {
-      setNotice(error.message);
+    try {
+      await updateUserFromMobile({
+        fullName: fullName.trim(),
+        isActive: user.is_active !== false,
+        phoneNumber: normalizeAlgerianPhone(phoneNumber),
+        userId: user.id,
+      });
+      setNotice("User updated.");
+      onCancel();
+      onRefresh();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not update user.");
+    } finally {
       setIsSaving(false);
-      return;
     }
-
-    setNotice("User updated.");
-    onCancel();
-    onRefresh();
-    setIsSaving(false);
   };
 
   return (
@@ -387,7 +390,6 @@ function UserForm({
       : roleOptions[0],
   );
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -395,8 +397,8 @@ function UserForm({
 
   const canSubmit =
     fullName.trim().length > 1 &&
-    email.trim().includes("@") &&
-    password.length >= 6 &&
+    phoneNumber.trim().length > 0 &&
+    password.length > 0 &&
     canCreateRole(actor.role, role);
 
   const handleSubmit = async () => {
@@ -405,7 +407,7 @@ function UserForm({
 
     if (!canSubmit) {
       setErrorMessage(
-        "Enter a name, email, allowed role, and 6 character password.",
+        "Enter a name, phone number, allowed role, and password.",
       );
       return;
     }
@@ -414,14 +416,12 @@ function UserForm({
 
     try {
       await createUserFromMobile({
-        email: email.trim().toLowerCase(),
         fullName: fullName.trim(),
         password,
-        phoneNumber: phoneNumber.trim(),
+        phoneNumber: normalizeAlgerianPhone(phoneNumber),
         role,
       });
       setFullName("");
-      setEmail("");
       setPhoneNumber("");
       setPassword("");
       setNotice("User created successfully.");
@@ -449,17 +449,10 @@ function UserForm({
 
       <Field label="Full name" onChangeText={setFullName} value={fullName} />
       <Field
-        autoCapitalize="none"
-        keyboardType="email-address"
-        label="Email"
-        onChangeText={setEmail}
-        value={email}
-      />
-      <Field
         keyboardType="phone-pad"
         label="Phone"
         onChangeText={setPhoneNumber}
-        placeholder="055..."
+        placeholder="0555555555"
         value={phoneNumber}
       />
       <Field

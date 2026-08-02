@@ -1,8 +1,30 @@
 export type UserRole = "director" | "admin" | "teacher" | "parent";
 export type StudentStatus = "active" | "inactive" | "pending" | "graduated" | "withdrawn";
 export type StudentGender = "male" | "female";
+export type GovernmentSchoolLevel =
+  | "primary"
+  | "secondary"
+  | "high_school"
+  | "college"
+  | "other";
+export type OrphanStatus =
+  | "not_orphaned"
+  | "father_deceased"
+  | "mother_deceased"
+  | "both_deceased";
+export type ParentsMaritalStatus =
+  | "together"
+  | "divorced"
+  | "separated"
+  | "other"
+  | "not_provided";
 export type ParentRelationship = "father" | "mother" | "other";
-export type GradeType = "quiz" | "exam" | "participation" | "assignment";
+export type GradeType =
+  | "participation"
+  | "attendance"
+  | "memorization"
+  | "discipline"
+  | "exam";
 export type Audience = "all" | "parents" | "teachers" | "specific_class";
 export type DayOfWeek =
   | "monday"
@@ -17,7 +39,6 @@ export type TabKey =
   | "overview"
   | "users"
   | "students"
-  | "children"
   | "classes"
   | "schedule"
   | "grades"
@@ -50,13 +71,6 @@ export type Profile = {
   is_active: boolean | null;
 };
 
-export type Module = {
-  id: string;
-  name: string;
-  description: string | null;
-  code: string;
-};
-
 export type ClassRow = {
   id: string;
   name: string;
@@ -73,7 +87,11 @@ export type Student = {
   last_name: string;
   date_of_birth: string | null;
   gender: StudentGender | null;
-  parent_id: string;
+  government_school_level: GovernmentSchoolLevel | null;
+  orphan_status: OrphanStatus | null;
+  parents_marital_status: ParentsMaritalStatus | null;
+  address: string | null;
+  parent_id: string | null;
   class_id: string | null;
   enrollment_date: string | null;
   status: StudentStatus | null;
@@ -94,18 +112,28 @@ export type StudentContact = {
   email: string | null;
   phone_number: string | null;
   relationship: ParentRelationship;
+  is_primary: boolean | null;
   created_by: string | null;
+};
+
+export type StudentMedicalInformation = {
+  student_id: string;
+  no_medical_information: boolean;
+  allergies: string | null;
+  chronic_conditions: string | null;
+  regular_medication: string | null;
+  support_needs: string | null;
+  emergency_instructions: string | null;
+  updated_at: string | null;
 };
 
 export type Grade = {
   id: string;
   student_id: string;
   class_id: string;
-  module_id: string | null;
   teacher_id: string;
   grade_type: GradeType;
   score: string;
-  max_score: number | null;
   evaluation_date: string | null;
   notes: string | null;
 };
@@ -156,11 +184,11 @@ export type AbsenceRead = {
 
 export type AppData = {
   profiles: Profile[];
-  modules: Module[];
   classes: ClassRow[];
   students: Student[];
   studentParents: StudentParent[];
   studentContacts: StudentContact[];
+  studentMedicalInformation: StudentMedicalInformation[];
   grades: Grade[];
   schedules: ClassSchedule[];
   absences: StudentAbsence[];

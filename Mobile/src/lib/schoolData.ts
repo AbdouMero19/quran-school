@@ -8,11 +8,11 @@ import type {
   ClassSchedule,
   ClassRow,
   Grade,
-  Module,
   Profile,
   StudentAbsence,
   Student,
   StudentContact,
+  StudentMedicalInformation,
   StudentParent,
 } from "../types";
 import { canManageSchool } from "../utils/school";
@@ -78,11 +78,11 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
   ).catch(() => (isAdminLike ? [] : [currentProfile]));
 
   const [
-    modules,
     classes,
     students,
     studentParents,
     studentContacts,
+    studentMedicalInformation,
     grades,
     schedules,
     absences,
@@ -90,14 +90,6 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     announcementReads,
     absenceReads,
   ] = await Promise.all([
-    readAllRows<Module>((from, to) =>
-      supabase
-        .from("modules")
-        .select("id, name, description, code")
-        .order("name")
-        .order("id")
-        .range(from, to),
-    ),
     readAllRows<ClassRow>((from, to) =>
       supabase
         .from("classes")
@@ -112,7 +104,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
       supabase
         .from("students")
         .select(
-          "id, first_name, last_name, date_of_birth, gender, parent_id, class_id, enrollment_date, status, notes",
+          "id, first_name, last_name, date_of_birth, gender, government_school_level, orphan_status, parents_marital_status, address, parent_id, class_id, enrollment_date, status, notes",
         )
         .order("last_name")
         .order("id")
@@ -129,15 +121,24 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     readAllRows<StudentContact>((from, to) =>
       supabase
         .from("student_contacts")
-        .select("id, student_id, full_name, email, phone_number, relationship, created_by")
+        .select("id, student_id, full_name, email, phone_number, relationship, is_primary, created_by")
         .order("id")
+        .range(from, to),
+    ),
+    readAllRows<StudentMedicalInformation>((from, to) =>
+      supabase
+        .from("student_medical_information")
+        .select(
+          "student_id, no_medical_information, allergies, chronic_conditions, regular_medication, support_needs, emergency_instructions, updated_at",
+        )
+        .order("student_id")
         .range(from, to),
     ),
     readAllRows<Grade>((from, to) =>
       supabase
         .from("grades")
         .select(
-          "id, student_id, class_id, module_id, teacher_id, grade_type, score, max_score, evaluation_date, notes",
+          "id, student_id, class_id, teacher_id, grade_type, score, evaluation_date, notes",
         )
         .order("evaluation_date", { ascending: false })
         .order("id")
@@ -194,11 +195,11 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
 
   const schoolData = {
     profiles: profileRows,
-    modules,
     classes,
     students,
     studentParents,
     studentContacts,
+    studentMedicalInformation,
     grades,
     schedules,
     absences,

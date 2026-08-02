@@ -185,6 +185,7 @@ export function SearchFilterPanel({
 export function PaginationControls({
   currentPage,
   onPageChange,
+  onPageNavigation,
   onPageSizeChange,
   pageSize,
   totalItems,
@@ -192,6 +193,7 @@ export function PaginationControls({
 }: {
   currentPage: number;
   onPageChange: (page: number) => void;
+  onPageNavigation?: () => void;
   onPageSizeChange: (pageSize: number) => void;
   pageSize: number;
   totalItems: number;
@@ -217,7 +219,10 @@ export function PaginationControls({
             accessibilityRole="button"
             accessibilityState={{ disabled: currentPage <= 1 }}
             disabled={currentPage <= 1}
-            onPress={() => onPageChange(currentPage - 1)}
+            onPress={() => {
+              onPageChange(currentPage - 1);
+              onPageNavigation?.();
+            }}
             style={[
               styles.paginationIconButton,
               currentPage <= 1 && styles.buttonDisabled,
@@ -237,7 +242,10 @@ export function PaginationControls({
             accessibilityRole="button"
             accessibilityState={{ disabled: currentPage >= totalPages }}
             disabled={currentPage >= totalPages}
-            onPress={() => onPageChange(currentPage + 1)}
+            onPress={() => {
+              onPageChange(currentPage + 1);
+              onPageNavigation?.();
+            }}
             style={[
               styles.paginationIconButton,
               currentPage >= totalPages && styles.buttonDisabled,
@@ -262,7 +270,10 @@ export function PaginationControls({
               accessibilityRole="button"
               accessibilityState={{ selected: pageSize === option }}
               key={option}
-              onPress={() => onPageSizeChange(option)}
+              onPress={() => {
+                onPageSizeChange(option);
+                onPageNavigation?.();
+              }}
               style={[
                 styles.paginationSizeButton,
                 pageSize === option && styles.paginationSizeButtonActive,

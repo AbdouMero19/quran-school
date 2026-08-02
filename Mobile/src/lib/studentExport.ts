@@ -12,8 +12,10 @@ type ExportContact = {
   phoneNumber: string;
 };
 
-function unique(values: string[]) {
-  return Array.from(new Set(values.filter(Boolean)));
+function unique(values: Array<string | null | undefined>) {
+  return Array.from(
+    new Set(values.filter((value): value is string => Boolean(value))),
+  );
 }
 
 function getStudentContacts(data: AppData, student: Student): ExportContact[] {

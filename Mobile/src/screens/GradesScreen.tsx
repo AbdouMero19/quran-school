@@ -14,7 +14,7 @@ import {
   Section,
   SmallButton,
 } from "../components/ui";
-import { gradeTypes } from "../constants/school";
+import { gradeScorePresets, gradeTypes } from "../constants/school";
 import { usePagination } from "../hooks/usePagination";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
@@ -34,8 +34,9 @@ import {
 type ScreenProps = {
   data: AppData;
   initialClassFilter?: string;
-  initialStudentFilter?: string;
+  initialStudentId?: string;
   onRefresh: () => void;
+  onScrollToTop: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
 };
@@ -43,19 +44,22 @@ type ScreenProps = {
 export function GradesScreen({
   data,
   initialClassFilter,
-  initialStudentFilter,
+  initialStudentId,
   onRefresh,
+  onScrollToTop,
   profile,
   setNotice,
 }: ScreenProps) {
   const [showForm, setShowForm] = useState(false);
   const [editingGrade, setEditingGrade] = useState<Grade | null>(null);
-  const [query, setQuery] = useState("");
+  const initialStudent = data.students.find(
+    (student) => student.id === initialStudentId,
+  );
+  const [query, setQuery] = useState(
+    initialStudent ? studentName(initialStudent) : "",
+  );
   const [typeFilter, setTypeFilter] = useState("__all");
   const [classFilter, setClassFilter] = useState(initialClassFilter ?? "__all");
-  const [studentFilter, setStudentFilter] = useState(
-    initialStudentFilter ?? "__all",
-  );
   const visibleGrades =
     profile.role === "parent"
       ? data.grades.filter((grade) =>
@@ -68,40 +72,60 @@ export function GradesScreen({
       : data.grades;
   const filteredGrades = useMemo(
     () =>
-      visibleGrades.filter((grade) => {
-        const student = data.students.find((item) => item.id === grade.student_id);
+      visibleGrades
+        .filter((grade) => {
+          const student = data.students.find(
+            (item) => item.id === grade.student_id,
+          );
 
-        return (
-          (typeFilter === "__all" || grade.grade_type === typeFilter) &&
-          (classFilter === "__all" || grade.class_id === classFilter) &&
-          (studentFilter === "__all" || grade.student_id === studentFilter) &&
-          matchesSearch(
-            query,
-            student ? studentName(student) : null,
-            className(data, grade.class_id),
-            profileName(data, grade.teacher_id),
-            grade.grade_type,
-            titleCase(grade.grade_type),
-            grade.score,
-            grade.max_score,
-            grade.evaluation_date,
-            grade.notes,
-          )
-        );
-      }),
-    [classFilter, data, query, studentFilter, typeFilter, visibleGrades],
+          return (
+            (typeFilter === "__all" || grade.grade_type === typeFilter) &&
+            (classFilter === "__all" || grade.class_id === classFilter) &&
+            matchesSearch(
+              query,
+              student ? studentName(student) : null,
+              className(data, grade.class_id),
+              profileName(data, grade.teacher_id),
+              grade.grade_type,
+              titleCase(grade.grade_type),
+              grade.score,
+              grade.evaluation_date,
+              grade.notes,
+            )
+          );
+        })
+        .sort((left, right) => {
+          const leftStudent = data.students.find(
+            (student) => student.id === left.student_id,
+          );
+          const rightStudent = data.students.find(
+            (student) => student.id === right.student_id,
+          );
+          const nameDifference = (leftStudent ? studentName(leftStudent) : "")
+            .localeCompare(rightStudent ? studentName(rightStudent) : "");
+
+          if (nameDifference !== 0) {
+            return nameDifference;
+          }
+
+          const studentDifference = left.student_id.localeCompare(right.student_id);
+
+          if (studentDifference !== 0) {
+            return studentDifference;
+          }
+
+          return (right.evaluation_date ?? "").localeCompare(
+            left.evaluation_date ?? "",
+          );
+        }),
+    [classFilter, data, query, typeFilter, visibleGrades],
   );
   const availableClassIds = new Set(visibleGrades.map((grade) => grade.class_id));
-  const availableStudentIds = new Set(
-    visibleGrades.map((grade) => grade.student_id),
-  );
   const activeFilterCount =
-    Number(typeFilter !== "__all") +
-    Number(classFilter !== "__all") +
-    Number(studentFilter !== "__all");
+    Number(typeFilter !== "__all") + Number(classFilter !== "__all");
   const pagination = usePagination(
     filteredGrades,
-    `${query}\u0000${typeFilter}\u0000${classFilter}\u0000${studentFilter}`,
+    `${query}\u0000${typeFilter}\u0000${classFilter}`,
   );
 
   return (
@@ -142,31 +166,11 @@ export function GradesScreen({
             setQuery("");
             setTypeFilter("__all");
             setClassFilter("__all");
-            setStudentFilter("__all");
           }}
           onQueryChange={setQuery}
           placeholder="Search grades"
           query={query}
         >
-          <ChoiceRow
-            choices={[
-              { label: "All students", value: "__all" },
-              ...data.students
-                .filter(
-                  (student) =>
-                    availableStudentIds.has(student.id) ||
-                    student.id === studentFilter,
-                )
-                .map((student) => ({
-                  label: studentName(student),
-                  value: student.id,
-                  detail: className(data, student.class_id),
-                })),
-            ]}
-            label="Student"
-            onChange={setStudentFilter}
-            value={studentFilter}
-          />
           <ChoiceRow
             choices={[
               { label: "All", value: "__all" },
@@ -243,6 +247,7 @@ export function GradesScreen({
             <PaginationControls
               currentPage={pagination.currentPage}
               onPageChange={pagination.setPage}
+              onPageNavigation={onScrollToTop}
               onPageSizeChange={pagination.setPageSize}
               pageSize={pagination.pageSize}
               totalItems={pagination.totalItems}
@@ -285,9 +290,6 @@ function GradeForm({
     editingGrade?.grade_type ?? "participation",
   );
   const [score, setScore] = useState(editingGrade?.score ?? "");
-  const [maxScore, setMaxScore] = useState(
-    editingGrade?.max_score ? String(editingGrade.max_score) : "",
-  );
   const [notes, setNotes] = useState(editingGrade?.notes ?? "");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -305,11 +307,9 @@ function GradeForm({
     const payload = {
       student_id: selectedStudent.id,
       class_id: selectedStudent.class_id,
-      module_id: null,
       teacher_id: editingGrade?.teacher_id ?? profile.id,
       grade_type: gradeType,
       score: score.trim(),
-      max_score: maxScore.trim() ? Number(maxScore) : null,
       notes: notes.trim() || null,
     };
     const request = editingGrade
@@ -346,17 +346,20 @@ function GradeForm({
         onChange={(value) => setGradeType(value as GradeType)}
         value={gradeType}
       />
-      <Field
-        label="Score or Quran position"
-        onChangeText={setScore}
-        placeholder="A, 18/20, Surah Al-Baqarah 1-20"
+      <ChoiceRow
+        choices={gradeScorePresets.map((rating) => ({
+          label: rating,
+          value: rating,
+        }))}
+        label="Quick rating"
+        onChange={setScore}
         value={score}
       />
       <Field
-        keyboardType="decimal-pad"
-        label="Max score"
-        onChangeText={setMaxScore}
-        value={maxScore}
+        label="Score or Quran position"
+        onChangeText={setScore}
+        placeholder="Example: Excellent, 18/20, Al-Baqarah 1-20"
+        value={score}
       />
       <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
       <PrimaryButton

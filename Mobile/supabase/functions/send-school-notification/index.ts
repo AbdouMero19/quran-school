@@ -269,7 +269,7 @@ Deno.serve(async (request) => {
       .maybeSingle();
     const studentName = student
       ? `${student.first_name} ${student.last_name}`.trim()
-      : "Your child";
+      : "Your student";
 
     notificationTitle = "Student absence";
     notificationBody = `${studentName} was marked absent on ${absence.absence_date}.`;

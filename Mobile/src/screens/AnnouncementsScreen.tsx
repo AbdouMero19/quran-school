@@ -35,6 +35,7 @@ type ScreenProps = {
   data: AppData;
   initialClassFilter?: string;
   onRefresh: () => void;
+  onScrollToTop: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
 };
@@ -43,6 +44,7 @@ export function AnnouncementsScreen({
   data,
   initialClassFilter,
   onRefresh,
+  onScrollToTop,
   profile,
   setNotice,
 }: ScreenProps) {
@@ -253,6 +255,7 @@ export function AnnouncementsScreen({
             <PaginationControls
               currentPage={pagination.currentPage}
               onPageChange={pagination.setPage}
+              onPageNavigation={onScrollToTop}
               onPageSizeChange={pagination.setPageSize}
               pageSize={pagination.pageSize}
               totalItems={pagination.totalItems}

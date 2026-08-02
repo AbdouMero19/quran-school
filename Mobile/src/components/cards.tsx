@@ -2,7 +2,7 @@ import { Pressable, Text, View } from "react-native";
 
 import { styles } from "../theme/styles";
 import { useLanguage } from "../i18n/LanguageContext";
-import type { Announcement, AppData, ClassRow, Grade, Module, Student } from "../types";
+import type { Announcement, AppData, ClassRow, Grade, Student } from "../types";
 import {
   className,
   formatDate,
@@ -89,41 +89,9 @@ export function ClassCard({
   );
 }
 
-export function ModuleCard({
-  moduleRow,
-  onPress,
-}: {
-  moduleRow: Module;
-  onPress?: () => void;
-}) {
-  const { isRTL } = useLanguage();
-
-  return (
-    <Pressable
-      disabled={!onPress}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.itemCard,
-        onPress && styles.itemCardInteractive,
-        pressed && styles.itemCardPressed,
-      ]}
-    >
-      <View style={styles.itemHeader}>
-        <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>{moduleRow.name}</Text>
-        <Text style={styles.badgeText}>{moduleRow.code}</Text>
-      </View>
-      {moduleRow.description ? (
-        <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>{moduleRow.description}</Text>
-      ) : null}
-    </Pressable>
-  );
-}
-
 export function GradeCard({ data, grade }: { data: AppData; grade: Grade }) {
   const { isRTL, translate } = useLanguage();
   const student = data.students.find((item) => item.id === grade.student_id);
-  const moduleRow = data.modules.find((item) => item.id === grade.module_id);
-  const contextLabel = moduleRow?.name ?? className(data, grade.class_id);
 
   return (
     <View style={styles.itemCard}>
@@ -131,13 +99,13 @@ export function GradeCard({ data, grade }: { data: AppData; grade: Grade }) {
         <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>
           {student ? studentName(student) : translate("Student")}
         </Text>
-        <Text style={styles.scoreText}>{grade.score}</Text>
+        <Text style={styles.scoreText}>{translate(grade.score)}</Text>
       </View>
       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
-        {contextLabel} - {translate(titleCase(grade.grade_type))}
+        {className(data, grade.class_id)} - {translate(titleCase(grade.grade_type))}
       </Text>
       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
-        {className(data, grade.class_id)} - {formatDate(grade.evaluation_date)}
+        {formatDate(grade.evaluation_date)}
       </Text>
       {grade.notes ? (
         <Text style={[styles.itemBody, isRTL && styles.rtlText]}>{grade.notes}</Text>

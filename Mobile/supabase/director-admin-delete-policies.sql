@@ -156,12 +156,6 @@ create policy "Directors and admins can delete student contacts"
   for delete
   using (public.current_user_role() in ('director', 'admin'));
 
-drop policy if exists "Directors and admins can delete modules" on public.modules;
-create policy "Directors and admins can delete modules"
-  on public.modules
-  for delete
-  using (public.current_user_role() in ('director', 'admin'));
-
 grant delete on table
   public.students,
   public.classes,
@@ -169,8 +163,7 @@ grant delete on table
   public.announcements,
   public.class_schedules,
   public.student_absences,
-  public.student_contacts,
-  public.modules
+  public.student_contacts
 to authenticated;
 
 grant update on table

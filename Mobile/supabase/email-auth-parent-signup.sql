@@ -226,7 +226,7 @@ begin
     where student_id = target_student_id
       and parent_id = auth.uid()
   ) then
-    raise exception 'You can only add contacts for your own child.';
+    raise exception 'You can only add contacts for your own student.';
   end if;
 
   select profiles.id into secondary_parent_id

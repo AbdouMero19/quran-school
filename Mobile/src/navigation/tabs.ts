@@ -13,7 +13,7 @@ export function getTabs(role: UserRole): TabItem[] {
   if (role === "parent") {
     return [
       { key: "overview", label: "Home", icon: "home-outline" },
-      { key: "children", label: "Children", icon: "people-circle-outline" },
+      { key: "students", label: "Students", icon: "people-circle-outline" },
       { key: "classes", label: "My classes", icon: "library-outline" },
       { key: "schedule", label: "Schedule", icon: "calendar-outline" },
       { key: "grades", label: "Grades", icon: "ribbon-outline" },
@@ -30,7 +30,7 @@ export function getTabs(role: UserRole): TabItem[] {
       { key: "students", label: "Students", icon: "school-outline" },
       { key: "schedule", label: "Schedule", icon: "calendar-outline" },
       { key: "grades", label: "Grades", icon: "ribbon-outline" },
-      { key: "attendance", label: "Take attendance", icon: "checkmark-done-outline" },
+      { key: "attendance", label: "Mark absences", icon: "checkmark-done-outline" },
       { key: "absences", label: "Absences", icon: "clipboard-outline" },
       { key: "announcements", label: "News", icon: "notifications-outline" },
       { key: "profile", label: "My profile", icon: "person-circle-outline" },
@@ -44,7 +44,7 @@ export function getTabs(role: UserRole): TabItem[] {
     { key: "classes", label: "Classes", icon: "library-outline" },
     { key: "schedule", label: "Schedule", icon: "calendar-outline" },
     { key: "grades", label: "Grades", icon: "ribbon-outline" },
-    { key: "attendance", label: "Take attendance", icon: "checkmark-done-outline" },
+    { key: "attendance", label: "Mark absences", icon: "checkmark-done-outline" },
     { key: "absences", label: "Absences", icon: "clipboard-outline" },
     { key: "announcements", label: "News", icon: "notifications-outline" },
     { key: "stats", label: "Stats", icon: "stats-chart-outline" },

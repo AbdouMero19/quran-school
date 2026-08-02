@@ -31,6 +31,7 @@ type ScreenProps = {
   onOpenClassGrades: (classId: string) => void;
   onOpenClassStudents: (classId: string) => void;
   onRefresh: () => void;
+  onScrollToTop: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
 };
@@ -41,6 +42,7 @@ export function ClassesScreen({
   onOpenClassGrades,
   onOpenClassStudents,
   onRefresh,
+  onScrollToTop,
   profile,
   setNotice,
 }: ScreenProps) {
@@ -48,7 +50,6 @@ export function ClassesScreen({
   const [selectedClass, setSelectedClass] = useState<ClassRow | null>(null);
   const [editingClass, setEditingClass] = useState<ClassRow | null>(null);
   const [query, setQuery] = useState("");
-  const [teacherFilter, setTeacherFilter] = useState("__all");
   const [statusFilter, setStatusFilter] = useState("__all");
   const visibleClasses = useMemo(() => {
     if (canManageSchool(profile.role)) {
@@ -62,13 +63,13 @@ export function ClassesScreen({
     }
 
     if (profile.role === "parent") {
-      const childClassIds = new Set(
+      const studentClassIds = new Set(
         data.students
           .filter((student) => isParentOfStudent(data, student, profile.id))
           .map((student) => student.class_id),
       );
 
-      return data.classes.filter((classRow) => childClassIds.has(classRow.id));
+      return data.classes.filter((classRow) => studentClassIds.has(classRow.id));
     }
 
     return [];
@@ -77,10 +78,6 @@ export function ClassesScreen({
     () =>
       visibleClasses.filter(
         (classRow) =>
-          (teacherFilter === "__all" ||
-            (teacherFilter === "__unassigned"
-              ? !classRow.teacher_id
-              : classRow.teacher_id === teacherFilter)) &&
           (statusFilter === "__all" ||
             (statusFilter === "active"
               ? classRow.is_active !== false
@@ -94,13 +91,12 @@ export function ClassesScreen({
             classRow.current_students,
           ),
       ),
-    [data, query, statusFilter, teacherFilter, visibleClasses],
+    [data, query, statusFilter, visibleClasses],
   );
-  const activeFilterCount =
-    Number(teacherFilter !== "__all") + Number(statusFilter !== "__all");
+  const activeFilterCount = Number(statusFilter !== "__all");
   const pagination = usePagination(
     filteredClasses,
-    `${query}\u0000${teacherFilter}\u0000${statusFilter}`,
+    `${query}\u0000${statusFilter}`,
   );
 
   return (
@@ -167,28 +163,12 @@ export function ClassesScreen({
           collapseFilters={showForm}
           onClear={() => {
             setQuery("");
-            setTeacherFilter("__all");
             setStatusFilter("__all");
           }}
           onQueryChange={setQuery}
           placeholder="Search classes"
           query={query}
         >
-          <ChoiceRow
-            choices={[
-              { label: "All", value: "__all" },
-              { label: "Unassigned", value: "__unassigned" },
-              ...data.profiles
-                .filter((person) => person.role === "teacher")
-                .map((teacher) => ({
-                  label: teacher.full_name,
-                  value: teacher.id,
-                })),
-            ]}
-            label="Teacher"
-            onChange={setTeacherFilter}
-            value={teacherFilter}
-          />
           <ChoiceRow
             choices={[
               { label: "All", value: "__all" },
@@ -205,7 +185,7 @@ export function ClassesScreen({
           <EmptyState
             text={
               profile.role === "parent"
-                ? "No classes found for your children."
+                ? "No classes found for your students."
                 : profile.role === "teacher"
                   ? "No classes assigned to you."
                   : "No classes found."
@@ -226,6 +206,7 @@ export function ClassesScreen({
             <PaginationControls
               currentPage={pagination.currentPage}
               onPageChange={pagination.setPage}
+              onPageNavigation={onScrollToTop}
               onPageSizeChange={pagination.setPageSize}
               pageSize={pagination.pageSize}
               totalItems={pagination.totalItems}

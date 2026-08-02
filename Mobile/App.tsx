@@ -1,7 +1,7 @@
 import type { Session } from "@supabase/supabase-js";
 import { Ionicons } from "@expo/vector-icons";
 import * as Notifications from "expo-notifications";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BackHandler,
   Pressable,
@@ -50,6 +50,7 @@ function SchoolApp() {
   const [isBooting, setIsBooting] = useState(true);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [notice, setNotice] = useState("");
+  const contentScrollRef = useRef<ScrollView>(null);
 
   const loadData = useCallback(async (currentProfile: Profile) => {
     setIsLoadingData(true);
@@ -346,6 +347,7 @@ function SchoolApp() {
           ) : null}
 
           <ScrollView
+            ref={contentScrollRef}
             style={styles.content}
             contentContainerStyle={styles.contentInner}
             refreshControl={
@@ -367,6 +369,9 @@ function SchoolApp() {
               }}
               onProfileUpdated={handleProfileUpdated}
               onRefresh={handleRefresh}
+              onScrollToTop={() =>
+                contentScrollRef.current?.scrollTo({ animated: true, y: 0 })
+              }
               profile={profile}
               setNotice={setNotice}
             />

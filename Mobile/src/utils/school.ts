@@ -74,7 +74,13 @@ export const studentParentIds = (data: AppData, student: Student) => {
     .filter((link) => link.student_id === student.id)
     .map((link) => link.parent_id);
 
-  return Array.from(new Set([student.parent_id, ...linkedParentIds].filter(Boolean)));
+  return Array.from(
+    new Set(
+      [student.parent_id, ...linkedParentIds].filter(
+        (parentId): parentId is string => Boolean(parentId),
+      ),
+    ),
+  );
 };
 
 export const isParentOfStudent = (data: AppData, student: Student, parentId: string) =>

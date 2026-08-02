@@ -4,9 +4,6 @@ const demoParentOne = "demo-parent-1";
 const demoParentTwo = "demo-parent-2";
 const demoTeacherOne = "demo-teacher-1";
 const demoTeacherTwo = "demo-teacher-2";
-const quranModule = "demo-module-quran";
-const tajweedModule = "demo-module-tajweed";
-const hadithModule = "demo-module-hadith";
 const beginnerClass = "demo-class-beginner";
 const intermediateClass = "demo-class-intermediate";
 const studentAmina = "demo-student-amina";
@@ -56,26 +53,6 @@ export function createDemoData(currentProfile: Profile): AppData {
 
   return {
     profiles,
-    modules: [
-      {
-        id: quranModule,
-        name: "Quran Recitation",
-        description: "Memorization, revision, and recitation tracking.",
-        code: "QUR-101",
-      },
-      {
-        id: tajweedModule,
-        name: "Tajweed",
-        description: "Letters, pronunciation rules, and guided practice.",
-        code: "TAJ-101",
-      },
-      {
-        id: hadithModule,
-        name: "Hadith & Sunnah",
-        description: "Short hadiths, manners, and daily practice.",
-        code: "HAD-101",
-      },
-    ],
     classes: [
       {
         id: beginnerClass,
@@ -103,6 +80,10 @@ export function createDemoData(currentProfile: Profile): AppData {
         last_name: "Meridja",
         date_of_birth: "2017-04-12",
         gender: "female",
+        government_school_level: "primary",
+        orphan_status: "not_orphaned",
+        parents_marital_status: "together",
+        address: null,
         parent_id: parentOne,
         class_id: beginnerClass,
         enrollment_date: "2025-09-07",
@@ -115,6 +96,10 @@ export function createDemoData(currentProfile: Profile): AppData {
         last_name: "Rahmani",
         date_of_birth: "2016-11-03",
         gender: "male",
+        government_school_level: "primary",
+        orphan_status: "not_orphaned",
+        parents_marital_status: "together",
+        address: null,
         parent_id: demoParentTwo,
         class_id: beginnerClass,
         enrollment_date: "2025-09-07",
@@ -127,6 +112,10 @@ export function createDemoData(currentProfile: Profile): AppData {
         last_name: "Rahmani",
         date_of_birth: "2014-02-19",
         gender: "female",
+        government_school_level: "secondary",
+        orphan_status: "not_orphaned",
+        parents_marital_status: "together",
+        address: null,
         parent_id: demoParentTwo,
         class_id: intermediateClass,
         enrollment_date: "2024-09-08",
@@ -161,16 +150,15 @@ export function createDemoData(currentProfile: Profile): AppData {
       },
     ],
     studentContacts: [],
+    studentMedicalInformation: [],
     grades: [
       {
         id: "demo-grade-1",
         student_id: studentAmina,
         class_id: beginnerClass,
-        module_id: quranModule,
         teacher_id: teacherOne,
         grade_type: "participation",
         score: "Surah Al-Fil",
-        max_score: null,
         evaluation_date: "2026-05-11",
         notes: "Recited clearly with small pauses corrected.",
       },
@@ -178,11 +166,9 @@ export function createDemoData(currentProfile: Profile): AppData {
         id: "demo-grade-2",
         student_id: studentYacine,
         class_id: beginnerClass,
-        module_id: tajweedModule,
         teacher_id: teacherOne,
-        grade_type: "quiz",
+        grade_type: "memorization",
         score: "8/10",
-        max_score: 10,
         evaluation_date: "2026-05-09",
         notes: "Good work on heavy and light letters.",
       },
@@ -190,11 +176,9 @@ export function createDemoData(currentProfile: Profile): AppData {
         id: "demo-grade-3",
         student_id: studentMeriem,
         class_id: intermediateClass,
-        module_id: hadithModule,
         teacher_id: demoTeacherTwo,
-        grade_type: "assignment",
+        grade_type: "discipline",
         score: "A",
-        max_score: null,
         evaluation_date: "2026-05-06",
         notes: "Memorized the hadith and explained the meaning well.",
       },
@@ -278,7 +262,7 @@ export function createDemoData(currentProfile: Profile): AppData {
         id: "demo-announcement-3",
         title: "Beginners A reminder",
         content:
-          "Please help children revise Surah Al-Fil and Surah Quraysh before the next lesson.",
+          "Please help students revise Surah Al-Fil and Surah Quraysh before the next lesson.",
         author_id: teacherOne,
         target_audience: "specific_class",
         target_class_id: beginnerClass,

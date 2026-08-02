@@ -42,3 +42,7 @@ supabase/.temp/
 # generated native folders
 /ios
 /android
+
+DEMO_ACCOUNTS.md
+quran-school-650b5-0e7c020cd35a.json
+google-services.json

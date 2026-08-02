@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Alert, BackHandler, Pressable, Text, View } from "react-native";
 
 import { StudentCard } from "../components/cards";
 import { StudentDetailModal } from "../components/detailModals";
+import { StudentRegistrationForm } from "../components/StudentRegistrationForm";
 import {
   CalendarField,
   ChoiceRow,
@@ -34,6 +35,7 @@ import type {
   StudentGender,
 } from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
+import { normalizeParentIdentifier } from "../utils/phone";
 import {
   canManageSchool,
   className,
@@ -51,6 +53,7 @@ type ScreenProps = {
   onOpenStudentAbsences: (studentId: string) => void;
   onOpenStudentGrades: (studentId: string) => void;
   onRefresh: () => void;
+  onScrollToTop: () => void;
   profile: Profile;
   setNotice: (message: string) => void;
 };
@@ -103,11 +106,13 @@ export function StudentsScreen({
   onOpenStudentAbsences,
   onOpenStudentGrades,
   onRefresh,
+  onScrollToTop,
   profile,
   setNotice,
 }: ScreenProps) {
   const { translate } = useLanguage();
   const [showForm, setShowForm] = useState(false);
+  const [studentFormDirty, setStudentFormDirty] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("__all");
@@ -135,6 +140,10 @@ export function StudentsScreen({
             studentParentNames(data, student),
             student.date_of_birth,
             student.gender,
+            student.government_school_level,
+            student.orphan_status,
+            student.parents_marital_status,
+            student.address,
             student.status,
             student.notes,
           ),
@@ -170,6 +179,44 @@ export function StudentsScreen({
       setIsExporting(false);
     }
   };
+  const closeRegistrationForm = () => {
+    if (!studentFormDirty) {
+      setShowForm(false);
+      return;
+    }
+
+    Alert.alert(
+      translate("Discard registration?"),
+      translate("Your unsaved registration changes will be lost."),
+      [
+        { text: translate("Cancel"), style: "cancel" },
+        {
+          text: translate("Discard"),
+          style: "destructive",
+          onPress: () => {
+            setStudentFormDirty(false);
+            setShowForm(false);
+          },
+        },
+      ],
+    );
+  };
+
+  useEffect(() => {
+    if (!showForm) {
+      return;
+    }
+
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        closeRegistrationForm();
+        return true;
+      },
+    );
+
+    return () => subscription.remove();
+  }, [showForm, studentFormDirty, translate]);
 
   return (
     <View style={styles.stack}>
@@ -190,7 +237,7 @@ export function StudentsScreen({
         student={selectedStudent}
       />
       <Section
-        title={profile.role === "parent" ? "My children" : "Students"}
+        title={profile.role === "parent" ? "My students" : "Students"}
         action={
           <View style={styles.studentSectionActions}>
             <Pressable
@@ -215,18 +262,31 @@ export function StudentsScreen({
             </Pressable>
             {canRegister ? (
               <SmallButton
-                label={showForm ? "Close" : "Register child"}
-                onPress={() => setShowForm((value) => !value)}
+                label={showForm ? "Close" : "Register student"}
+                onPress={() => {
+                  if (showForm) {
+                    closeRegistrationForm();
+                  } else {
+                    setStudentFormDirty(false);
+                    setShowForm(true);
+                  }
+                }}
               />
             ) : null}
           </View>
         }
       >
         {showForm ? (
-          <StudentForm
+          <StudentRegistrationForm
             data={data}
+            onCompleted={() => {
+              setStudentFormDirty(false);
+              setShowForm(false);
+            }}
             onCreateParent={onCreateParent}
+            onDirtyChange={setStudentFormDirty}
             onRefresh={onRefresh}
+            onScrollToTop={onScrollToTop}
             profile={profile}
             setNotice={setNotice}
           />
@@ -272,7 +332,7 @@ export function StudentsScreen({
 
         {visibleStudents.length === 0 ? (
           <EmptyState
-            text={profile.role === "parent" ? "No children registered yet." : "No students found."}
+            text={profile.role === "parent" ? "No students registered yet." : "No students found."}
           />
         ) : filteredStudents.length === 0 ? (
           <EmptyState text="No students match your search." />
@@ -289,6 +349,7 @@ export function StudentsScreen({
             <PaginationControls
               currentPage={pagination.currentPage}
               onPageChange={pagination.setPage}
+              onPageNavigation={onScrollToTop}
               onPageSizeChange={pagination.setPageSize}
               pageSize={pagination.pageSize}
               totalItems={pagination.totalItems}
@@ -447,13 +508,13 @@ function StudentForm({
     setShowExistingParentForm(false);
     setMissingParentSuggestion(null);
     setNotice(
-      "The email or phone was added to the contact-only list. Review it, then submit the child registration again.",
+      "The email or phone was added to the contact-only list. Review it, then submit the student registration again.",
     );
   };
 
   const handleSubmit = async () => {
     if (!canSubmit) {
-      setNotice("Enter the child's name and select a valid primary parent.");
+      setNotice("Enter the student's name and select a valid primary parent.");
       return;
     }
 
@@ -463,9 +524,17 @@ function StudentForm({
 
     if (isParentRegistration && existingParentIdentifier.trim()) {
       const identifier = existingParentIdentifier.trim();
+      let lookupIdentifier: string;
+      try {
+        lookupIdentifier = normalizeParentIdentifier(identifier);
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : "Invalid phone number.");
+        setIsSubmitting(false);
+        return;
+      }
       const { data: parentExists, error: lookupError } = await supabase.rpc(
         "active_parent_exists_by_identifier",
-        { target_identifier: identifier },
+        { target_identifier: lookupIdentifier },
       );
 
       if (lookupError) {
@@ -477,7 +546,7 @@ function StudentForm({
       if (!parentExists) {
         setMissingParentSuggestion({ identifier });
         setNotice(
-          "No active parent account matched that email or phone. The child was not submitted. You can add that person as a contact-only record below.",
+          "No active parent account matched that email or phone. The student was not submitted. You can add that person as a contact-only record below.",
         );
         setIsSubmitting(false);
         return;
@@ -532,7 +601,7 @@ function StudentForm({
       const { data: wasLinked, error: identifierError } = await supabase.rpc(
         "link_secondary_parent_by_identifier",
         {
-          target_identifier: identifier,
+          target_identifier: normalizeParentIdentifier(identifier),
           target_relationship: existingParentRelationship,
           target_student_id: createdStudent.id,
         },
@@ -572,7 +641,7 @@ function StudentForm({
     onRefresh();
     const messages = [
       isParentRegistration
-        ? "Child registration submitted for approval."
+        ? "Student registration submitted for approval."
         : "Student registered successfully.",
     ];
 
@@ -592,7 +661,7 @@ function StudentForm({
           </Text>
           <ChoiceRow
             choices={relationshipChoices}
-            label="Your relationship to child"
+            label="Your relationship to student"
             onChange={(value) =>
               setPrimaryParentRelationship(value as ParentRelationship)
             }
@@ -759,7 +828,7 @@ function StudentForm({
 
       {missingParentSuggestion ? (
         <View style={styles.contactSuggestion}>
-          <InlineNotice message="No active parent account matched that email or phone. The child was not submitted. You can add this person as a contact-only record." />
+          <InlineNotice message="No active parent account matched that email or phone. The student was not submitted. You can add this person as a contact-only record." />
           <Text style={[styles.contactIdentifier, isRTL && styles.rtlText]}>
             {missingParentSuggestion.identifier}
           </Text>
@@ -879,7 +948,7 @@ function StudentForm({
           isSubmitting
             ? "Saving..."
             : isParentRegistration
-              ? "Submit child registration"
+              ? "Submit student registration"
               : "Save student"
         }
         onPress={handleSubmit}

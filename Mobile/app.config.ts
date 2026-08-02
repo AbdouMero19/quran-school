@@ -10,6 +10,7 @@ const supabaseUrl = rawSupabaseUrl
 const schoolName = "مدرسة الفضيل الورثيلاني";
 const easProjectId = "d9a7396b-4295-450c-81a4-731ad9dde309";
 
+
 const config: ExpoConfig = {
   name: schoolName,
   slug: "quran-school",
@@ -29,6 +30,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: "com.alfodilwarthilani.school",
+    googleServicesFile: "./google-services.json",
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
       backgroundColor: "#ffffff",

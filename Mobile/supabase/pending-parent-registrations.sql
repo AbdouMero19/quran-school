@@ -200,7 +200,7 @@ declare
   affected_rows integer;
 begin
   if not coalesce(public.current_user_role() in ('director', 'admin'), false) then
-    raise exception 'Only directors and admins can approve child registrations.';
+    raise exception 'Only directors and admins can approve student registrations.';
   end if;
 
   update public.students
@@ -211,7 +211,7 @@ begin
   get diagnostics affected_rows = row_count;
 
   if affected_rows = 0 then
-    raise exception 'Pending child registration was not found.';
+    raise exception 'Pending student registration was not found.';
   end if;
 end;
 $$;
@@ -270,7 +270,7 @@ begin
     public.is_primary_parent_of_student(target_student_id)
     or coalesce(public.current_user_role() in ('director', 'admin'), false)
   ) then
-    raise exception 'You can only add contacts for your own child.';
+    raise exception 'You can only add contacts for your own student.';
   end if;
 
   normalized_identifier := lower(trim(target_identifier));

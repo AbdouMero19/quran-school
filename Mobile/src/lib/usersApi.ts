@@ -6,11 +6,17 @@ import {
 } from "./supabase";
 
 type CreateUserInput = {
-  email: string;
   fullName: string;
   password: string;
-  phoneNumber?: string;
+  phoneNumber: string;
   role: UserRole;
+};
+
+type UpdateUserInput = {
+  fullName: string;
+  isActive?: boolean;
+  phoneNumber: string;
+  userId: string;
 };
 
 type ApiResponse = {
@@ -20,8 +26,8 @@ type ApiResponse = {
 };
 
 async function requestUserManagement(
-  method: "POST" | "DELETE",
-  body: CreateUserInput | { userId: string },
+  method: "POST" | "PATCH" | "DELETE",
+  body: CreateUserInput | UpdateUserInput | { userId: string },
 ) {
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
@@ -69,4 +75,8 @@ export async function createUserFromMobile(input: CreateUserInput) {
 
 export async function deleteUserFromMobile(userId: string) {
   await requestUserManagement("DELETE", { userId });
+}
+
+export async function updateUserFromMobile(input: UpdateUserInput) {
+  await requestUserManagement("PATCH", input);
 }

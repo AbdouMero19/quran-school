@@ -7,14 +7,12 @@ import {
   EditButton,
   EmptyState,
   Field,
-  PaginationControls,
   PrimaryButton,
   SearchFilterPanel,
   Section,
   SmallButton,
 } from "../components/ui";
 import { daysOfWeek } from "../constants/school";
-import { usePagination } from "../hooks/usePagination";
 import { useLanguage } from "../i18n/LanguageContext";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
@@ -77,7 +75,7 @@ export function ScheduleScreen({ data, onRefresh, profile, setNotice }: ScreenPr
     }
 
     if (profile.role === "parent") {
-      const childClassIds = new Set(
+      const studentClassIds = new Set(
         data.students
           .filter(
             (student) =>
@@ -87,7 +85,7 @@ export function ScheduleScreen({ data, onRefresh, profile, setNotice }: ScreenPr
       );
 
       return sortSchedules(
-        data.schedules.filter((schedule) => childClassIds.has(schedule.class_id)),
+        data.schedules.filter((schedule) => studentClassIds.has(schedule.class_id)),
       );
     }
 
@@ -121,11 +119,6 @@ export function ScheduleScreen({ data, onRefresh, profile, setNotice }: ScreenPr
   );
   const activeFilterCount =
     Number(dayFilter !== "__all") + Number(classFilter !== "__all");
-  const pagination = usePagination(
-    filteredSchedules,
-    `${query}\u0000${dayFilter}\u0000${classFilter}`,
-  );
-
   const handleCloseForm = () => {
     setEditingSchedule(null);
     setShowForm(false);
@@ -206,45 +199,35 @@ export function ScheduleScreen({ data, onRefresh, profile, setNotice }: ScreenPr
         ) : filteredSchedules.length === 0 ? (
           <EmptyState text="No schedules match your search." />
         ) : (
-          <>
-            <ScheduleCalendar
-              canManage={canManage}
-              data={data}
-              days={
-                dayFilter === "__all"
-                  ? daysOfWeek
-                  : [dayFilter as DayOfWeek]
+          <ScheduleCalendar
+            canManage={canManage}
+            data={data}
+            days={
+              dayFilter === "__all"
+                ? daysOfWeek
+                : [dayFilter as DayOfWeek]
+            }
+            onDelete={async (schedule) => {
+              const { error } = await supabase
+                .from("class_schedules")
+                .delete()
+                .eq("id", schedule.id);
+
+              if (error) {
+                setNotice(error.message);
+                return false;
               }
-              onDelete={async (schedule) => {
-                const { error } = await supabase
-                  .from("class_schedules")
-                  .delete()
-                  .eq("id", schedule.id);
 
-                if (error) {
-                  setNotice(error.message);
-                  return false;
-                }
-
-                setNotice("Schedule deleted.");
-                onRefresh();
-                return true;
-              }}
-              onEdit={(schedule) => {
-                setEditingSchedule(schedule);
-                setShowForm(true);
-              }}
-              schedules={pagination.pageItems}
-            />
-            <PaginationControls
-              currentPage={pagination.currentPage}
-              onPageChange={pagination.setPage}
-              onPageSizeChange={pagination.setPageSize}
-              pageSize={pagination.pageSize}
-              totalItems={pagination.totalItems}
-              totalPages={pagination.totalPages}
-            />
-          </>
+              setNotice("Schedule deleted.");
+              onRefresh();
+              return true;
+            }}
+            onEdit={(schedule) => {
+              setEditingSchedule(schedule);
+              setShowForm(true);
+            }}
+            schedules={filteredSchedules}
+          />
         )}
       </Section>
     </View>

@@ -170,7 +170,7 @@ begin
     where student_absences.id = target_absence_id
       and student_parents.parent_id = viewer_id
   ) then
-    raise exception 'This absence does not belong to one of your children.';
+    raise exception 'This absence does not belong to one of your students.';
   end if;
 
   insert into public.absence_reads (absence_id, parent_id)

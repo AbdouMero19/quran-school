@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Methods": "POST, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Origin": "*",
   "Content-Type": "application/json",
 };
@@ -10,12 +10,27 @@ const corsHeaders = {
 type UserRole = "director" | "admin" | "teacher" | "parent";
 
 type CreateUserBody = {
-  email?: string;
   fullName?: string;
   password?: string;
   phoneNumber?: string;
   role?: UserRole;
 };
+
+type UpdateUserBody = {
+  fullName?: string;
+  isActive?: boolean;
+  phoneNumber?: string;
+  userId?: string;
+};
+
+function normalizeAlgerianPhone(value: string) {
+  const compact = value.trim().replace(/[\s().-]/g, "");
+
+  if (/^\+213\d{9}$/.test(compact)) return compact;
+  if (/^0\d{9}$/.test(compact)) return `+213${compact.slice(1)}`;
+  if (/^213\d{9}$/.test(compact)) return `+${compact}`;
+  return null;
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { headers: corsHeaders, status });
@@ -58,12 +73,11 @@ Deno.serve(async (request) => {
     .eq("id", user.id)
     .single();
 
-  if (
-    actorError ||
-    (actor?.role !== "director" && actor?.role !== "admin")
-  ) {
-    return json({ error: "You are not allowed to manage users." }, 403);
+  if (actorError || !actor) {
+    return json({ error: "Your profile could not be verified." }, 403);
   }
+
+  const isManager = actor.role === "director" || actor.role === "admin";
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
@@ -71,17 +85,21 @@ Deno.serve(async (request) => {
 
   try {
     if (request.method === "POST") {
+      if (!isManager) {
+        return json({ error: "You are not allowed to manage users." }, 403);
+      }
+
       const body = (await request.json()) as CreateUserBody;
-      const email = body.email?.trim().toLowerCase() ?? "";
       const fullName = body.fullName?.trim() ?? "";
       const password = body.password ?? "";
+      const phone = normalizeAlgerianPhone(body.phoneNumber ?? "");
       const role = body.role;
       const allowedRoles = ["director", "admin", "teacher", "parent"];
 
       if (
-        !email.includes("@") ||
+        !phone ||
         fullName.length < 2 ||
-        password.length < 6 ||
+        password.length === 0 ||
         !role ||
         !allowedRoles.includes(role)
       ) {
@@ -90,10 +108,10 @@ Deno.serve(async (request) => {
 
       const { data: authData, error: createError } =
         await adminClient.auth.admin.createUser({
-          email,
-          email_confirm: true,
+          phone,
+          phone_confirm: true,
           password,
-          user_metadata: { full_name: fullName, role },
+          user_metadata: { full_name: fullName, phone_number: phone, role },
         });
 
       if (createError || !authData.user) {
@@ -104,7 +122,7 @@ Deno.serve(async (request) => {
         full_name: fullName,
         id: authData.user.id,
         is_active: true,
-        phone_number: body.phoneNumber?.trim() || null,
+        phone_number: phone,
         role,
       });
 
@@ -116,7 +134,80 @@ Deno.serve(async (request) => {
       return json({ id: authData.user.id }, 201);
     }
 
+    if (request.method === "PATCH") {
+      const body = (await request.json()) as UpdateUserBody;
+      const userId = body.userId ?? "";
+      const fullName = body.fullName?.trim() ?? "";
+      const phone = normalizeAlgerianPhone(body.phoneNumber ?? "");
+      const isSelf = userId === user.id;
+
+      if ((!isSelf && !isManager) || !userId) {
+        return json({ error: "You are not allowed to modify this user." }, 403);
+      }
+
+      if (fullName.length < 2 || !phone) {
+        return json({ error: "Enter a valid name and Algerian phone number." }, 400);
+      }
+
+      const { data: targetProfile, error: targetProfileError } = await adminClient
+        .from("profiles")
+        .select("role, is_active")
+        .eq("id", userId)
+        .single();
+      const { data: previousAuth, error: previousAuthError } =
+        await adminClient.auth.admin.getUserById(userId);
+
+      if (targetProfileError || !targetProfile || previousAuthError || !previousAuth.user) {
+        return json({ error: "User account was not found." }, 404);
+      }
+
+      const { error: authUpdateError } = await adminClient.auth.admin.updateUserById(
+        userId,
+        {
+          phone,
+          phone_confirm: true,
+          user_metadata: {
+            ...previousAuth.user.user_metadata,
+            full_name: fullName,
+            phone_number: phone,
+          },
+        },
+      );
+
+      if (authUpdateError) {
+        return json({ error: authUpdateError.message }, 400);
+      }
+
+      const nextIsActive = isManager && !isSelf && typeof body.isActive === "boolean"
+        ? body.isActive
+        : targetProfile.is_active;
+      const { error: profileUpdateError } = await adminClient
+        .from("profiles")
+        .update({
+          full_name: fullName,
+          is_active: nextIsActive,
+          phone_number: phone,
+        })
+        .eq("id", userId);
+
+      if (profileUpdateError) {
+        const previousPhone = previousAuth.user.phone;
+        if (previousPhone) {
+          await adminClient.auth.admin.updateUserById(userId, {
+            phone: previousPhone,
+            phone_confirm: true,
+          });
+        }
+        return json({ error: profileUpdateError.message }, 400);
+      }
+
+      return json({ success: true });
+    }
+
     if (request.method === "DELETE") {
+      if (!isManager) {
+        return json({ error: "You are not allowed to manage users." }, 403);
+      }
       const { userId } = (await request.json()) as { userId?: string };
 
       if (!userId || userId === user.id) {

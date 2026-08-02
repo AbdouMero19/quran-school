@@ -8,23 +8,34 @@ import { sendSchoolNotification } from "../lib/schoolNotifications";
 import { markAbsenceSeen } from "../lib/readReceipts";
 import { useLanguage } from "../i18n/LanguageContext";
 import {
+  gradeScorePresets,
+  gradeTypes,
+  governmentSchoolLevels,
+  governmentSchoolLevelLabels,
   normalizeParentRelationship,
+  orphanStatuses,
   parentRelationshipLabels,
   parentRelationships,
+  parentsMaritalStatusLabels,
+  parentsMaritalStatuses,
 } from "../constants/school";
 import { styles } from "../theme/styles";
+import { normalizeParentIdentifier } from "../utils/phone";
 import type {
   AppData,
   ClassRow,
   Grade,
   GradeType,
-  Module,
+  GovernmentSchoolLevel,
+  OrphanStatus,
   ParentRelationship,
+  ParentsMaritalStatus,
   Profile,
   Student,
   StudentAbsence,
   StudentContact,
   StudentGender,
+  StudentMedicalInformation,
   StudentStatus,
 } from "../types";
 import {
@@ -215,15 +226,10 @@ function GradeHistoryItem({
   const [isEditing, setIsEditing] = useState(false);
   const [gradeType, setGradeType] = useState<GradeType>(grade.grade_type);
   const [score, setScore] = useState(grade.score);
-  const [maxScoreInput, setMaxScoreInput] = useState(
-    grade.max_score ? String(grade.max_score) : "",
-  );
   const [notes, setNotes] = useState(grade.notes ?? "");
   const [isSaving, setIsSaving] = useState(false);
-  const moduleRow = data.modules.find((item) => item.id === grade.module_id);
   const student = data.students.find((item) => item.id === grade.student_id);
-  const maxScoreSuffix = grade.max_score ? ` / ${grade.max_score}` : "";
-  const title = moduleRow?.name ?? className(data, grade.class_id);
+  const title = className(data, grade.class_id);
 
   const handleSave = async () => {
     if (!setNotice) {
@@ -236,7 +242,6 @@ function GradeHistoryItem({
       .update({
         grade_type: gradeType,
         score: score.trim(),
-        max_score: maxScoreInput.trim() ? Number(maxScoreInput) : null,
         notes: notes.trim() || null,
       })
       .eq("id", grade.id);
@@ -257,10 +262,7 @@ function GradeHistoryItem({
     <View style={styles.detailListItem}>
       <View style={styles.itemHeader}>
         <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>{title}</Text>
-        <Text style={styles.scoreText}>
-          {grade.score}
-          {maxScoreSuffix}
-        </Text>
+        <Text style={styles.scoreText}>{translate(grade.score)}</Text>
       </View>
       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
         {translate(titleCase(grade.grade_type))} - {className(data, grade.class_id)} -{" "}
@@ -290,22 +292,28 @@ function GradeHistoryItem({
       {isEditing ? (
         <View style={styles.contactDraft}>
           <ChoiceRow
-            choices={[
-              { label: "Quiz", value: "quiz" },
-              { label: "Exam", value: "exam" },
-              { label: "Participation", value: "participation" },
-              { label: "Assignment", value: "assignment" },
-            ]}
+            choices={gradeTypes.map((type) => ({
+              label: titleCase(type),
+              value: type,
+            }))}
             label="Grade type"
             onChange={(value) => setGradeType(value as GradeType)}
             value={gradeType}
           />
-          <Field label="Score or Quran position" onChangeText={setScore} value={score} />
+          <ChoiceRow
+            choices={gradeScorePresets.map((rating) => ({
+              label: rating,
+              value: rating,
+            }))}
+            label="Quick rating"
+            onChange={setScore}
+            value={score}
+          />
           <Field
-            keyboardType="decimal-pad"
-            label="Max score"
-            onChangeText={setMaxScoreInput}
-            value={maxScoreInput}
+            label="Score or Quran position"
+            onChangeText={setScore}
+            placeholder="Example: Excellent, 18/20, Al-Baqarah 1-20"
+            value={score}
           />
           <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
           <PrimaryButton
@@ -582,7 +590,7 @@ function StudentManagementControls({
     onDirtyChange(false);
     setNotice(
       approvalSelected
-        ? "Child registration approved."
+        ? "Student registration approved."
         : "Class assignment updated.",
     );
     onCompleted();
@@ -600,7 +608,7 @@ function StudentManagementControls({
             label={
               approvalSelected
                 ? "Cancel approval"
-                : "Approve child registration"
+                : "Approve student registration"
             }
             onPress={() => setApprovalSelected((current) => !current)}
           />
@@ -708,6 +716,16 @@ function StudentProfileEditForm({
   const [lastName, setLastName] = useState(student.last_name);
   const [dateOfBirth, setDateOfBirth] = useState(student.date_of_birth ?? "");
   const [gender, setGender] = useState<StudentGender>(student.gender ?? "male");
+  const [governmentSchoolLevel, setGovernmentSchoolLevel] =
+    useState<GovernmentSchoolLevel>(student.government_school_level ?? "primary");
+  const [orphanStatus, setOrphanStatus] = useState<OrphanStatus>(
+    student.orphan_status ?? "not_orphaned",
+  );
+  const [parentsMaritalStatus, setParentsMaritalStatus] =
+    useState<ParentsMaritalStatus>(
+      student.parents_marital_status ?? "not_provided",
+    );
+  const [address, setAddress] = useState(student.address ?? "");
   const [notes, setNotes] = useState(student.notes ?? "");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -721,6 +739,10 @@ function StudentProfileEditForm({
         last_name: lastName.trim(),
         date_of_birth: dateOfBirth || null,
         gender,
+        government_school_level: governmentSchoolLevel,
+        orphan_status: orphanStatus,
+        parents_marital_status: parentsMaritalStatus,
+        address: address.trim() || null,
         notes: notes.trim() || null,
       })
       .eq("id", student.id);
@@ -757,6 +779,38 @@ function StudentProfileEditForm({
         onChange={setDateOfBirth}
         value={dateOfBirth}
       />
+      <ChoiceRow
+        choices={governmentSchoolLevels.map((level) => ({
+          label: governmentSchoolLevelLabels[level],
+          value: level,
+        }))}
+        label="Government school level"
+        onChange={(value) =>
+          setGovernmentSchoolLevel(value as GovernmentSchoolLevel)
+        }
+        value={governmentSchoolLevel}
+      />
+      <ChoiceRow
+        choices={orphanStatuses.map((status) => ({
+          label: titleCase(status),
+          value: status,
+        }))}
+        label="Orphan status"
+        onChange={(value) => setOrphanStatus(value as OrphanStatus)}
+        value={orphanStatus}
+      />
+      <ChoiceRow
+        choices={parentsMaritalStatuses.map((status) => ({
+          label: parentsMaritalStatusLabels[status],
+          value: status,
+        }))}
+        label="Parents' situation"
+        onChange={(value) =>
+          setParentsMaritalStatus(value as ParentsMaritalStatus)
+        }
+        value={parentsMaritalStatus}
+      />
+      <Field label="Address" multiline onChangeText={setAddress} value={address} />
       <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
       <PrimaryButton
         disabled={
@@ -764,6 +818,119 @@ function StudentProfileEditForm({
         }
         label={isSaving ? "Saving..." : "Save changes"}
         onPress={handleSave}
+      />
+    </View>
+  );
+}
+
+function StudentMedicalInformationForm({
+  information,
+  onSaved,
+  setNotice,
+  studentId,
+}: {
+  information: StudentMedicalInformation | null;
+  onSaved: () => void;
+  setNotice: (message: string) => void;
+  studentId: string;
+}) {
+  const [noMedicalInformation, setNoMedicalInformation] = useState(
+    information?.no_medical_information ?? true,
+  );
+  const [allergies, setAllergies] = useState(information?.allergies ?? "");
+  const [chronicConditions, setChronicConditions] = useState(
+    information?.chronic_conditions ?? "",
+  );
+  const [regularMedication, setRegularMedication] = useState(
+    information?.regular_medication ?? "",
+  );
+  const [supportNeeds, setSupportNeeds] = useState(
+    information?.support_needs ?? "",
+  );
+  const [emergencyInstructions, setEmergencyInstructions] = useState(
+    information?.emergency_instructions ?? "",
+  );
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    setNotice("");
+    const { error } = await supabase
+      .from("student_medical_information")
+      .upsert(
+        {
+          student_id: studentId,
+          no_medical_information: noMedicalInformation,
+          allergies: noMedicalInformation ? null : allergies.trim() || null,
+          chronic_conditions: noMedicalInformation
+            ? null
+            : chronicConditions.trim() || null,
+          regular_medication: noMedicalInformation
+            ? null
+            : regularMedication.trim() || null,
+          support_needs: noMedicalInformation ? null : supportNeeds.trim() || null,
+          emergency_instructions: noMedicalInformation
+            ? null
+            : emergencyInstructions.trim() || null,
+        },
+        { onConflict: "student_id" },
+      );
+
+    if (error) {
+      setNotice(error.message);
+      setIsSaving(false);
+      return;
+    }
+
+    setNotice("Medical information updated.");
+    onSaved();
+    setIsSaving(false);
+  };
+
+  return (
+    <View style={styles.formBox}>
+      <ChoiceRow
+        choices={[
+          { label: "No medical information to report", value: "none" },
+          { label: "Add medical information", value: "details" },
+        ]}
+        label="Medical information"
+        onChange={(value) => setNoMedicalInformation(value === "none")}
+        value={noMedicalInformation ? "none" : "details"}
+      />
+      {!noMedicalInformation ? (
+        <>
+          <Field label="Allergies" multiline onChangeText={setAllergies} value={allergies} />
+          <Field
+            label="Chronic medical conditions"
+            multiline
+            onChangeText={setChronicConditions}
+            value={chronicConditions}
+          />
+          <Field
+            label="Regular medication"
+            multiline
+            onChangeText={setRegularMedication}
+            value={regularMedication}
+          />
+          <Field
+            label="Special educational or accessibility needs"
+            multiline
+            onChangeText={setSupportNeeds}
+            value={supportNeeds}
+          />
+          <Field
+            label="Emergency instructions"
+            multiline
+            onChangeText={setEmergencyInstructions}
+            value={emergencyInstructions}
+          />
+        </>
+      ) : null}
+      <PrimaryButton
+        disabled={isSaving}
+        label={isSaving ? "Saving..." : "Save medical information"}
+        onPress={() => void handleSave()}
       />
     </View>
   );
@@ -973,6 +1140,16 @@ function ContactManagementForm({
 
     setIsSaving(true);
     setNotice("");
+    let normalizedIdentifier = identifier.trim();
+    if (!isManager) {
+      try {
+        normalizedIdentifier = normalizeParentIdentifier(identifier);
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : "Invalid phone number.");
+        setIsSaving(false);
+        return;
+      }
+    }
     const request = isManager
       ? supabase.rpc("add_student_parent_contact", {
           target_parent_id: selectedParentId,
@@ -980,7 +1157,7 @@ function ContactManagementForm({
           target_student_id: student.id,
         })
       : supabase.rpc("link_secondary_parent_by_identifier", {
-          target_identifier: identifier.trim(),
+          target_identifier: normalizedIdentifier,
           target_relationship: parentRelationship,
           target_student_id: student.id,
         });
@@ -1173,6 +1350,8 @@ export function StudentDetailModal({
 }) {
   const { isRTL, translate } = useLanguage();
   const [isEditingStudent, setIsEditingStudent] = useState(false);
+  const [isEditingMedicalInformation, setIsEditingMedicalInformation] =
+    useState(false);
   const [editingParentId, setEditingParentId] = useState<string | null>(null);
   const [editingContactId, setEditingContactId] = useState<string | null>(null);
   const [hasUnsavedManagementChanges, setHasUnsavedManagementChanges] =
@@ -1181,6 +1360,7 @@ export function StudentDetailModal({
     useState(false);
   useEffect(() => {
     setIsEditingStudent(false);
+    setIsEditingMedicalInformation(false);
     setEditingParentId(null);
     setEditingContactId(null);
     setHasUnsavedManagementChanges(false);
@@ -1203,6 +1383,11 @@ export function StudentDetailModal({
   const absences = student
     ? data.absences.filter((absence) => absence.student_id === student.id)
     : [];
+  const medicalInformation = student
+    ? data.studentMedicalInformation.find(
+        (information) => information.student_id === student.id,
+      ) ?? null
+    : null;
   const absenceReadIds = new Set(
     data.absenceReads
       .filter((receipt) => receipt.parent_id === profile.id)
@@ -1317,18 +1502,103 @@ export function StudentDetailModal({
           <DetailSection title="Student information">
             <DetailRow label="Status" value={titleCase(student.status ?? "active")} />
             <DetailRow label="Gender" value={titleCase(student.gender ?? "unknown")} />
+            <DetailRow
+              label="Government school level"
+              value={
+                student.government_school_level
+                  ? governmentSchoolLevelLabels[student.government_school_level]
+                  : "Not provided"
+              }
+            />
+            <DetailRow
+              label="Orphan status"
+              value={titleCase(student.orphan_status ?? "not_provided")}
+            />
+            <DetailRow
+              label="Parents' situation"
+              value={
+                parentsMaritalStatusLabels[
+                  student.parents_marital_status ?? "not_provided"
+                ]
+              }
+            />
             <DetailRow label="Class" value={className(data, student.class_id)} />
             <DetailRow label="Enrollment" value={formatDate(student.enrollment_date)} />
             <DetailRow label="Date of birth" value={formatDate(student.date_of_birth)} />
+            {student.address ? (
+              <DetailRow label="Address" value={student.address} />
+            ) : null}
             {student.notes ? <Text style={styles.itemBody}>{student.notes}</Text> : null}
+          </DetailSection>
+
+          <DetailSection title="Medical information">
+            {canEditStudent ? (
+              <View style={styles.recordActions}>
+                <EditButton
+                  label="Modify medical information"
+                  onPress={() =>
+                    setIsEditingMedicalInformation((current) => !current)
+                  }
+                />
+              </View>
+            ) : null}
+            {isEditingMedicalInformation && canEditStudent ? (
+              <StudentMedicalInformationForm
+                information={medicalInformation}
+                onSaved={() => {
+                  setIsEditingMedicalInformation(false);
+                  onRefresh();
+                }}
+                setNotice={setNotice}
+                studentId={student.id}
+              />
+            ) : medicalInformation?.no_medical_information || !medicalInformation ? (
+              <Text style={styles.emptyText}>
+                {translate("No medical information to report")}
+              </Text>
+            ) : (
+              <>
+                <DetailRow
+                  label="Allergies"
+                  value={medicalInformation.allergies ?? translate("Not provided")}
+                />
+                <DetailRow
+                  label="Chronic medical conditions"
+                  value={
+                    medicalInformation.chronic_conditions ??
+                    translate("Not provided")
+                  }
+                />
+                <DetailRow
+                  label="Regular medication"
+                  value={
+                    medicalInformation.regular_medication ??
+                    translate("Not provided")
+                  }
+                />
+                <DetailRow
+                  label="Special educational or accessibility needs"
+                  value={medicalInformation.support_needs ?? translate("Not provided")}
+                />
+                <DetailRow
+                  label="Emergency instructions"
+                  value={
+                    medicalInformation.emergency_instructions ??
+                    translate("Not provided")
+                  }
+                />
+              </>
+            )}
           </DetailSection>
 
           <DetailSection title="Parent information">
             {canManageContacts ? (
               <>
-                <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
-                  {translate("At least one contact must remain for every child.")}
-                </Text>
+                {!canManage ? (
+                  <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                    {translate("At least one contact must remain for every student.")}
+                  </Text>
+                ) : null}
                 <ContactManagementForm
                   data={data}
                   isManager={canManage}
@@ -1353,9 +1623,10 @@ export function StudentDetailModal({
                   );
                   const canRemoveParent =
                     canManageContacts &&
-                    contactCount > 1 &&
-                    !(!canManage && isPrimary) &&
-                    !(isPrimary && linkedParentCount < 2);
+                    (canManage ||
+                      (contactCount > 1 &&
+                        !isPrimary &&
+                        !(isPrimary && linkedParentCount < 2)));
 
                   return (
                     <View key={parent.id} style={styles.detailListItem}>
@@ -1389,7 +1660,7 @@ export function StudentDetailModal({
                             }
                           />
                           <DeleteButton
-                            confirmMessage="This parent contact will be removed from the child."
+                            confirmMessage="This parent contact will be removed from the student."
                             disabled={!canRemoveParent}
                             label="Delete contact"
                             onConfirm={async () => {
@@ -1435,7 +1706,7 @@ export function StudentDetailModal({
                         {contact.full_name || translate("Secondary contact")}
                       </Text>
                       <Text style={[styles.badgeText, isRTL && styles.rtlText]}>
-                        {translate("Contact only")}
+                        {translate(contact.is_primary ? "Primary" : "Contact only")}
                       </Text>
                     </View>
                     {contact.email ? (
@@ -1468,7 +1739,7 @@ export function StudentDetailModal({
                         />
                         <DeleteButton
                           confirmMessage="This contact will be permanently deleted."
-                          disabled={contactCount <= 1}
+                          disabled={!canManage && contactCount <= 1}
                           label="Delete contact"
                           onConfirm={async () => {
                             const { error } = await supabase.rpc(
@@ -1726,54 +1997,6 @@ export function ClassDetailModal({
               />
             </DetailSection>
           ) : null}
-        </>
-      ) : null}
-    </DetailModal>
-  );
-}
-
-export function ModuleDetailModal({
-  data,
-  moduleRow,
-  onClose,
-}: {
-  data: AppData;
-  moduleRow: Module | null;
-  onClose: () => void;
-}) {
-  const { translate } = useLanguage();
-  const grades = moduleRow
-    ? data.grades.filter((grade) => grade.module_id === moduleRow.id)
-    : [];
-  const assessedStudentCount = new Set(grades.map((grade) => grade.student_id)).size;
-
-  return (
-    <DetailModal
-      onClose={onClose}
-      subtitle={moduleRow?.code}
-      title={moduleRow?.name ?? "Module"}
-      visible={Boolean(moduleRow)}
-    >
-      {moduleRow ? (
-        <>
-          <DetailSection title="Module information">
-            <DetailRow label="Code" value={moduleRow.code} />
-            <DetailRow label="Grades recorded" value={String(grades.length)} />
-            <DetailRow label="Students assessed" value={String(assessedStudentCount)} />
-            {moduleRow.description ? (
-              <Text style={styles.itemBody}>{moduleRow.description}</Text>
-            ) : null}
-          </DetailSection>
-
-          <DetailSection title="Recent grades">
-            {grades.length === 0 ? (
-              <Text style={styles.emptyText}>{translate("No grades recorded.")}</Text>
-            ) : (
-              grades.slice(0, 2).map((grade) => (
-                <GradeHistoryItem data={data} grade={grade} key={grade.id} />
-              ))
-            )}
-          </DetailSection>
         </>
       ) : null}
     </DetailModal>

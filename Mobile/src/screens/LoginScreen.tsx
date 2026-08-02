@@ -12,8 +12,9 @@ import { LanguageToggle } from "../components/LanguageToggle";
 import { Field, InlineNotice, PrimaryButton, SmallButton } from "../components/ui";
 import { schoolName } from "../constants/school";
 import { useLanguage } from "../i18n/LanguageContext";
-import { supabase } from "../lib/supabase";
+import { supabase, supabaseAnonKey, supabaseUrl } from "../lib/supabase";
 import { styles } from "../theme/styles";
+import { normalizeAlgerianPhone } from "../utils/phone";
 
 export function LoginScreen({
   notice,
@@ -24,7 +25,6 @@ export function LoginScreen({
 }) {
   const { isRTL, translate } = useLanguage();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
@@ -32,17 +32,23 @@ export function LoginScreen({
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const normalizedEmail = email.trim().toLowerCase();
-  const canSignIn = normalizedEmail.includes("@") && password.length > 0;
+  const canSignIn = phoneNumber.trim().length > 0 && password.length > 0;
   const canSignUp =
     fullName.trim().length > 1 &&
-    normalizedEmail.includes("@") &&
-    phoneNumber.trim().length >= 8 &&
-    password.length >= 6;
+    phoneNumber.trim().length > 0 &&
+    password.length > 0;
 
   const handleLogin = async () => {
     if (!canSignIn) {
-      setErrorMessage("Enter your email and password.");
+      setErrorMessage("Enter your phone number and password.");
+      return;
+    }
+
+    let normalizedPhone: string;
+    try {
+      normalizedPhone = normalizeAlgerianPhone(phoneNumber);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Invalid phone number.");
       return;
     }
 
@@ -51,7 +57,7 @@ export function LoginScreen({
     setSuccessMessage("");
 
     const { error } = await supabase.auth.signInWithPassword({
-      email: normalizedEmail,
+      phone: normalizedPhone,
       password,
     });
 
@@ -65,8 +71,16 @@ export function LoginScreen({
   const handleSignUp = async () => {
     if (!canSignUp) {
       setErrorMessage(
-        "Enter your name, email, full phone number, and a password with at least 6 characters.",
+        "Enter your name, phone number, and password.",
       );
+      return;
+    }
+
+    let normalizedPhone: string;
+    try {
+      normalizedPhone = normalizeAlgerianPhone(phoneNumber);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Invalid phone number.");
       return;
     }
 
@@ -74,52 +88,46 @@ export function LoginScreen({
     setErrorMessage("");
     setSuccessMessage("");
 
-    const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-      email: normalizedEmail,
-      password,
-      options: {
-        data: {
-          full_name: fullName.trim(),
-          role: "parent",
-        },
+    const response = await fetch(`${supabaseUrl}/functions/v1/register-parent`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${supabaseAnonKey}`,
+        "Content-Type": "application/json",
+        apikey: supabaseAnonKey,
       },
+      body: JSON.stringify({
+        fullName: fullName.trim(),
+        password,
+        phoneNumber: normalizedPhone,
+      }),
     });
+    const payload = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      id?: string;
+    };
 
-    if (signUpError) {
-      setErrorMessage(signUpError.message);
+    if (!response.ok || !payload.id) {
+      setErrorMessage(payload.error ?? "Could not create account.");
       setIsSubmitting(false);
       return;
     }
 
-    const userId = signUpData.user?.id;
-
-    if (!userId || !signUpData.session) {
-      setErrorMessage(
-        "Account created. Confirm the email address if Supabase asks for verification, then sign in.",
-      );
-      setIsSubmitting(false);
-      return;
-    }
-
-    const { error: profileError } = await supabase.from("profiles").upsert({
-      id: userId,
-      role: "parent",
-      full_name: fullName.trim(),
-      phone_number: phoneNumber.trim(),
-      is_active: false,
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      phone: normalizedPhone,
+      password,
     });
 
-    if (profileError) {
-      setErrorMessage(profileError.message);
+    if (signInError) {
+      setErrorMessage(signInError.message);
       setIsSubmitting(false);
       return;
     }
 
     setIsSubmitting(false);
     setSuccessMessage(
-      "Parent registration submitted. A director or admin must approve your account before you can register children.",
+      "Parent registration submitted. A director or admin must approve your account before you can register students.",
     );
-    await onRegistrationSubmitted(userId);
+    await onRegistrationSubmitted(payload.id);
   };
 
   return (
@@ -158,8 +166,8 @@ export function LoginScreen({
           </Text>
           <Text style={[styles.sectionSubtitle, isRTL && styles.rtlText]}>
             {mode === "signin"
-              ? translate("Sign in with your email address.")
-              : translate("Create your parent account. You can register children after approval.")}
+              ? translate("Sign in with your phone number.")
+              : translate("Create your parent account. You can register students after approval.")}
           </Text>
 
           {notice ? <InlineNotice message={notice} /> : null}
@@ -169,25 +177,16 @@ export function LoginScreen({
           <Field
             autoCapitalize="none"
             autoCorrect={false}
-            keyboardType="email-address"
-            label="Email"
-            onChangeText={setEmail}
-            placeholder="parent@example.com"
+            keyboardType="phone-pad"
+            label="Phone"
+            onChangeText={setPhoneNumber}
+            placeholder="0555555555"
             returnKeyType="next"
-            textContentType="emailAddress"
-            value={email}
+            textContentType="telephoneNumber"
+            value={phoneNumber}
           />
           {mode === "signup" ? (
-            <>
-              <Field label="Parent full name" onChangeText={setFullName} value={fullName} />
-              <Field
-                keyboardType="phone-pad"
-                label="Full phone number"
-                onChangeText={setPhoneNumber}
-                placeholder="055..."
-                value={phoneNumber}
-              />
-            </>
+            <Field label="Parent full name" onChangeText={setFullName} value={fullName} />
           ) : null}
           <Field
             label="Password"

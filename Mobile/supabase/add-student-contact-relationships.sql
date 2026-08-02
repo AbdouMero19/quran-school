@@ -61,7 +61,7 @@ begin
     public.is_primary_parent_of_student(target_student_id)
     or coalesce(public.current_user_role() in ('director', 'admin'), false)
   ) then
-    raise exception 'You can only add contacts for your own child.';
+    raise exception 'You can only add contacts for your own student.';
   end if;
 
   normalized_identifier := lower(trim(target_identifier));
@@ -206,7 +206,7 @@ declare
   normalized_relationship text;
 begin
   if not public.can_manage_student_contacts(target_student_id) then
-    raise exception 'You cannot manage contacts for this child.';
+    raise exception 'You cannot manage contacts for this student.';
   end if;
 
   if nullif(trim(coalesce(target_email, '')), '') is null
@@ -306,7 +306,7 @@ declare
   normalized_relationship text;
 begin
   if not public.can_manage_student_contacts(target_student_id) then
-    raise exception 'You cannot manage contacts for this child.';
+    raise exception 'You cannot manage contacts for this student.';
   end if;
 
   normalized_relationship := lower(trim(coalesce(target_relationship, 'other')));

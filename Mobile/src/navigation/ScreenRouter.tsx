@@ -25,6 +25,7 @@ type ScreenRouterProps = {
   onNavigate: (target: ScreenNavigationTarget) => void;
   onSelectTab: (tab: TabKey) => void;
   onRefresh: () => void;
+  onScrollToTop: () => void;
   onProfileUpdated: () => Promise<void>;
   profile: Profile;
   setNotice: (message: string) => void;
@@ -38,6 +39,7 @@ export function ScreenRouter({
   onNavigate,
   onSelectTab,
   onRefresh,
+  onScrollToTop,
   onProfileUpdated,
   profile,
   setNotice,
@@ -58,7 +60,7 @@ export function ScreenRouter({
     );
   }
 
-  if (activeTab === "students" || activeTab === "children") {
+  if (activeTab === "students") {
     return (
       <StudentsScreen
         data={data}
@@ -77,6 +79,7 @@ export function ScreenRouter({
           onNavigate({ createRole: "parent", tab: "users" })
         }
         onRefresh={onRefresh}
+        onScrollToTop={onScrollToTop}
         profile={profile}
         setNotice={setNotice}
       />
@@ -93,6 +96,7 @@ export function ScreenRouter({
             : undefined
         }
         onRefresh={onRefresh}
+        onScrollToTop={onScrollToTop}
         profile={profile}
         setNotice={setNotice}
       />
@@ -113,6 +117,7 @@ export function ScreenRouter({
           onNavigate({ classId, tab: "grades" })
         }
         onRefresh={onRefresh}
+        onScrollToTop={onScrollToTop}
         profile={profile}
         setNotice={setNotice}
       />
@@ -139,12 +144,13 @@ export function ScreenRouter({
             ? navigationTarget.classId
             : undefined
         }
-        initialStudentFilter={
+        initialStudentId={
           navigationTarget?.tab === "grades"
             ? navigationTarget.studentId
             : undefined
         }
         onRefresh={onRefresh}
+        onScrollToTop={onScrollToTop}
         profile={profile}
         setNotice={setNotice}
       />
@@ -156,6 +162,7 @@ export function ScreenRouter({
       <AttendanceScreen
         data={data}
         onRefresh={onRefresh}
+        onScrollToTop={onScrollToTop}
         profile={profile}
         setNotice={setNotice}
       />
@@ -171,12 +178,13 @@ export function ScreenRouter({
             ? navigationTarget.classId
             : undefined
         }
-        initialStudentFilter={
+        initialStudentId={
           navigationTarget?.tab === "absences"
             ? navigationTarget.studentId
             : undefined
         }
         onRefresh={onRefresh}
+        onScrollToTop={onScrollToTop}
         profile={profile}
         setNotice={setNotice}
       />
@@ -209,6 +217,7 @@ export function ScreenRouter({
           : undefined
       }
       onRefresh={onRefresh}
+      onScrollToTop={onScrollToTop}
       profile={profile}
       setNotice={setNotice}
     />
