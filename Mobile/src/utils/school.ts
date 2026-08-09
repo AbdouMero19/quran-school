@@ -39,6 +39,22 @@ export const titleCase = (value: string) =>
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
 
+export const gradingTypeName = (
+  data: AppData,
+  gradingTypeId: string,
+  isRTL = false,
+) => {
+  const gradingType = data.gradingTypes.find((type) => type.id === gradingTypeId);
+
+  if (!gradingType) {
+    return titleCase(gradingTypeId);
+  }
+
+  return isRTL && gradingType.name_ar?.trim()
+    ? gradingType.name_ar
+    : gradingType.name_en;
+};
+
 export const matchesSearch = (query: string, ...values: unknown[]) => {
   const normalizedQuery = query.trim().toLocaleLowerCase();
 

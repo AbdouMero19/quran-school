@@ -9,7 +9,6 @@ import { markAbsenceSeen } from "../lib/readReceipts";
 import { useLanguage } from "../i18n/LanguageContext";
 import {
   gradeScorePresets,
-  gradeTypes,
   governmentSchoolLevels,
   governmentSchoolLevelLabels,
   normalizeParentRelationship,
@@ -52,6 +51,7 @@ import {
   canManageSchool,
   className,
   formatDate,
+  gradingTypeName,
   hasProfileRole,
   profileName,
   studentParentIds,
@@ -266,7 +266,7 @@ function GradeHistoryItem({
         <Text style={styles.scoreText}>{translate(grade.score)}</Text>
       </View>
       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
-        {translate(titleCase(grade.grade_type))} - {className(data, grade.class_id)} -{" "}
+        {gradingTypeName(data, grade.grade_type, isRTL)} - {className(data, grade.class_id)} -{" "}
         {formatDate(grade.evaluation_date)}
       </Text>
       {student ? (
@@ -293,12 +293,14 @@ function GradeHistoryItem({
       {isEditing ? (
         <View style={styles.contactDraft}>
           <ChoiceRow
-            choices={gradeTypes.map((type) => ({
-              label: titleCase(type),
-              value: type,
-            }))}
+            choices={data.gradingTypes
+              .filter((type) => type.is_active || type.id === gradeType)
+              .map((type) => ({
+                label: isRTL && type.name_ar ? type.name_ar : type.name_en,
+                value: type.id,
+              }))}
             label="Grade type"
-            onChange={(value) => setGradeType(value as GradeType)}
+            onChange={setGradeType}
             value={gradeType}
           />
           <ChoiceRow

@@ -1,3 +1,4 @@
+import { defaultGradingTypes } from "../constants/school";
 import type { AppData, Profile } from "../types";
 
 const demoParentOne = "demo-parent-1";
@@ -53,6 +54,7 @@ export function createDemoData(currentProfile: Profile): AppData {
 
   return {
     profiles,
+    gradingTypes: defaultGradingTypes,
     classes: [
       {
         id: beginnerClass,

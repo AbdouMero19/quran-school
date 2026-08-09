@@ -14,14 +14,31 @@ type CreateUserBody = {
   password?: string;
   phoneNumber?: string;
   role?: UserRole;
+  roles?: UserRole[];
 };
 
 type UpdateUserBody = {
   fullName?: string;
   isActive?: boolean;
+  password?: string;
   phoneNumber?: string;
+  roles?: UserRole[];
   userId?: string;
 };
+
+const allowedRoles: UserRole[] = ["parent", "teacher", "admin", "director"];
+
+function normalizeRoles(roles: unknown, fallbackRole?: UserRole) {
+  const requestedRoles = Array.isArray(roles)
+    ? roles
+    : fallbackRole
+      ? [fallbackRole]
+      : [];
+
+  return [...new Set(requestedRoles)].filter((role): role is UserRole =>
+    allowedRoles.includes(role as UserRole),
+  );
+}
 
 function normalizeAlgerianPhone(value: string) {
   const compact = value.trim().replace(/[\s().-]/g, "");
@@ -93,15 +110,15 @@ Deno.serve(async (request) => {
       const fullName = body.fullName?.trim() ?? "";
       const password = body.password ?? "";
       const phone = normalizeAlgerianPhone(body.phoneNumber ?? "");
-      const role = body.role;
-      const allowedRoles = ["director", "admin", "teacher", "parent"];
+      const roles = normalizeRoles(body.roles, body.role);
+      const primaryRole = roles[0];
 
       if (
         !phone ||
         fullName.length < 2 ||
         password.length === 0 ||
-        !role ||
-        !allowedRoles.includes(role)
+        roles.length === 0 ||
+        !primaryRole
       ) {
         return json({ error: "The supplied user information is invalid." }, 400);
       }
@@ -118,31 +135,35 @@ Deno.serve(async (request) => {
       }
 
       if (existingProfile) {
-        const { data: existingRole, error: existingRoleError } = await adminClient
+        const { data: existingRoles, error: existingRoleError } = await adminClient
           .from("profile_roles")
-          .select("profile_id")
+          .select("role")
           .eq("profile_id", existingProfile.id)
-          .eq("role", role)
-          .maybeSingle();
+          .in("role", roles);
 
         if (existingRoleError) {
           return json({ error: existingRoleError.message }, 400);
         }
 
-        if (existingRole) {
+        const existingRoleNames = new Set(
+          (existingRoles ?? []).map((membership) => membership.role as UserRole),
+        );
+        const missingRoles = roles.filter((role) => !existingRoleNames.has(role));
+
+        if (missingRoles.length === 0) {
           return json(
-            { error: "This phone number already has the selected role." },
+            { error: "This phone number already has all selected roles." },
             409,
           );
         }
 
         const { error: addRoleError } = await adminClient
           .from("profile_roles")
-          .insert({
+          .insert(missingRoles.map((role) => ({
             is_active: true,
             profile_id: existingProfile.id,
             role,
-          });
+          })));
 
         if (addRoleError) {
           return json({ error: addRoleError.message }, 400);
@@ -151,7 +172,7 @@ Deno.serve(async (request) => {
         return json(
           {
             id: existingProfile.id,
-            message: `The ${role} role was added to ${existingProfile.full_name}. The existing password is unchanged.`,
+            message: `${missingRoles.join(", ")} role${missingRoles.length === 1 ? " was" : "s were"} added to ${existingProfile.full_name}. The existing password is unchanged.`,
             roleAdded: true,
           },
           200,
@@ -163,7 +184,12 @@ Deno.serve(async (request) => {
           phone,
           phone_confirm: true,
           password,
-          user_metadata: { full_name: fullName, phone_number: phone, role },
+          user_metadata: {
+            full_name: fullName,
+            phone_number: phone,
+            role: primaryRole,
+            roles,
+          },
         });
 
       if (createError || !authData.user) {
@@ -175,7 +201,7 @@ Deno.serve(async (request) => {
         id: authData.user.id,
         is_active: true,
         phone_number: phone,
-        role,
+        role: primaryRole,
       });
 
       if (profileError) {
@@ -184,11 +210,13 @@ Deno.serve(async (request) => {
       }
 
 
-      const { error: roleError } = await adminClient.from("profile_roles").upsert({
-        is_active: true,
-        profile_id: authData.user.id,
-        role,
-      });
+      const { error: roleError } = await adminClient.from("profile_roles").upsert(
+        roles.map((role) => ({
+          is_active: true,
+          profile_id: authData.user.id,
+          role,
+        })),
+      );
 
       if (roleError) {
         await adminClient.auth.admin.deleteUser(authData.user.id);
@@ -203,7 +231,11 @@ Deno.serve(async (request) => {
       const userId = body.userId ?? "";
       const fullName = body.fullName?.trim() ?? "";
       const phone = normalizeAlgerianPhone(body.phoneNumber ?? "");
+      const password = body.password;
       const isSelf = userId === user.id;
+      const requestedRoles = body.roles === undefined
+        ? null
+        : normalizeRoles(body.roles);
 
       if ((!isSelf && !isManager) || !userId) {
         return json({ error: "You are not allowed to modify this user." }, 403);
@@ -211,6 +243,14 @@ Deno.serve(async (request) => {
 
       if (fullName.length < 2 || !phone) {
         return json({ error: "Enter a valid name and Algerian phone number." }, 400);
+      }
+
+      if (password !== undefined && password.length === 0) {
+        return json({ error: "Password cannot be empty." }, 400);
+      }
+
+      if (requestedRoles && (!isManager || isSelf || requestedRoles.length === 0)) {
+        return json({ error: "Only a director or admin can change another user's roles." }, 403);
       }
 
       const { data: targetProfile, error: targetProfileError } = await adminClient
@@ -225,15 +265,47 @@ Deno.serve(async (request) => {
         return json({ error: "User account was not found." }, 404);
       }
 
+      const { data: targetMemberships, error: membershipReadError } =
+        requestedRoles
+          ? await adminClient
+              .from("profile_roles")
+              .select("role, is_active")
+              .eq("profile_id", userId)
+          : { data: null, error: null };
+
+      if (membershipReadError) {
+        return json({ error: membershipReadError.message }, 400);
+      }
+
+      const currentRoleIsActive = targetMemberships?.some(
+        (membership) =>
+          membership.role === targetProfile.role && membership.is_active === true,
+      );
+      const activeRequestedRole = requestedRoles?.find((role) =>
+        targetMemberships?.some(
+          (membership) => membership.role === role && membership.is_active === true,
+        ),
+      );
+      const nextRole =
+        requestedRoles?.includes(targetProfile.role as UserRole) &&
+        currentRoleIsActive
+          ? (targetProfile.role as UserRole)
+          : activeRequestedRole ??
+            requestedRoles?.find((role) => role !== "parent") ??
+            requestedRoles?.[0] ??
+            (targetProfile.role as UserRole);
       const { error: authUpdateError } = await adminClient.auth.admin.updateUserById(
         userId,
         {
+          ...(password !== undefined ? { password } : {}),
           phone,
           phone_confirm: true,
           user_metadata: {
             ...previousAuth.user.user_metadata,
             full_name: fullName,
             phone_number: phone,
+            role: nextRole,
+            ...(requestedRoles ? { roles: requestedRoles } : {}),
           },
         },
       );
@@ -251,6 +323,7 @@ Deno.serve(async (request) => {
           full_name: fullName,
           is_active: nextIsActive,
           phone_number: phone,
+          role: nextRole,
         })
         .eq("id", userId);
 
@@ -263,6 +336,48 @@ Deno.serve(async (request) => {
           });
         }
         return json({ error: profileUpdateError.message }, 400);
+      }
+
+
+      if (requestedRoles) {
+        const rolesToRemove = (targetMemberships ?? [])
+          .map((membership) => membership.role as UserRole)
+          .filter((role) => !requestedRoles.includes(role));
+        const currentRoleNames = new Set(
+          (targetMemberships ?? []).map(
+            (membership) => membership.role as UserRole,
+          ),
+        );
+        const rolesToAdd = requestedRoles.filter(
+          (role) => !currentRoleNames.has(role),
+        );
+        const { error: roleUpsertError } = rolesToAdd.length > 0
+          ? await adminClient
+              .from("profile_roles")
+              .upsert(
+                rolesToAdd.map((role) => ({
+              is_active: true,
+              profile_id: userId,
+              role,
+                })),
+              )
+          : { error: null };
+
+        if (roleUpsertError) {
+          return json({ error: roleUpsertError.message }, 400);
+        }
+
+        if (rolesToRemove.length > 0) {
+          const { error: roleDeleteError } = await adminClient
+            .from("profile_roles")
+            .delete()
+            .eq("profile_id", userId)
+            .in("role", rolesToRemove);
+
+          if (roleDeleteError) {
+            return json({ error: roleDeleteError.message }, 400);
+          }
+        }
       }
 
       return json({ success: true });

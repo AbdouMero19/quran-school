@@ -19,12 +19,7 @@ export type ParentsMaritalStatus =
   | "other"
   | "not_provided";
 export type ParentRelationship = "father" | "mother" | "other";
-export type GradeType =
-  | "participation"
-  | "attendance"
-  | "memorization"
-  | "discipline"
-  | "exam";
+export type GradeType = string;
 export type Audience = "all" | "parents" | "teachers" | "specific_class";
 export type DayOfWeek =
   | "monday"
@@ -144,6 +139,15 @@ export type Grade = {
   notes: string | null;
 };
 
+export type GradingType = {
+  id: string;
+  name_en: string;
+  name_ar: string | null;
+  is_active: boolean;
+  display_order: number;
+  created_by: string | null;
+};
+
 export type ClassSchedule = {
   id: string;
   class_id: string;
@@ -196,6 +200,7 @@ export type AppData = {
   studentContacts: StudentContact[];
   studentMedicalInformation: StudentMedicalInformation[];
   grades: Grade[];
+  gradingTypes: GradingType[];
   schedules: ClassSchedule[];
   absences: StudentAbsence[];
   announcements: Announcement[];

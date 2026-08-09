@@ -8,6 +8,7 @@ import {
   EmptyState,
   Field,
   InlineNotice,
+  MultiChoiceRow,
   PaginationControls,
   PrimaryButton,
   SearchFilterPanel,
@@ -512,16 +513,31 @@ function ManagedUserEditForm({
 }) {
   const [fullName, setFullName] = useState(user.full_name);
   const [phoneNumber, setPhoneNumber] = useState(toLocalAlgerianPhone(user.phone_number));
+  const [roles, setRoles] = useState<UserRole[]>(user.roles ?? [user.role]);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async () => {
+    if (roles.length === 0) {
+      setNotice("Select at least one role.");
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setNotice("Passwords do not match.");
+      return;
+    }
+
     setIsSaving(true);
     setNotice("");
     try {
       await updateUserFromMobile({
         fullName: fullName.trim(),
         isActive: user.is_active !== false,
+        ...(newPassword ? { password: newPassword } : {}),
         phoneNumber: normalizeAlgerianPhone(phoneNumber),
+        roles,
         userId: user.id,
       });
       setNotice("User updated.");
@@ -542,6 +558,26 @@ function ManagedUserEditForm({
         label="Phone"
         onChangeText={setPhoneNumber}
         value={phoneNumber}
+      />
+      <MultiChoiceRow
+        choices={(["parent", "teacher", "admin", "director"] as UserRole[]).map(
+          (role) => ({ label: roleLabels[role], value: role }),
+        )}
+        label="Roles"
+        onChange={(values) => setRoles(values as UserRole[])}
+        values={roles}
+      />
+      <Field
+        label="New password (optional)"
+        onChangeText={setNewPassword}
+        secureTextEntry
+        value={newPassword}
+      />
+      <Field
+        label="Confirm new password"
+        onChangeText={setConfirmPassword}
+        secureTextEntry
+        value={confirmPassword}
       />
       <View style={styles.recordActions}>
         <PrimaryButton
@@ -570,11 +606,11 @@ function UserForm({
     () => ["parent", "teacher", "admin", "director"],
     [],
   );
-  const [role, setRole] = useState<UserRole>(
+  const [roles, setRoles] = useState<UserRole[]>([
     initialRole && roleOptions.includes(initialRole)
       ? initialRole
       : roleOptions[0],
-  );
+  ]);
   const [fullName, setFullName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
@@ -585,7 +621,8 @@ function UserForm({
     fullName.trim().length > 1 &&
     phoneNumber.trim().length > 0 &&
     password.length > 0 &&
-    canCreateRole(actor.role, role);
+    roles.length > 0 &&
+    roles.every((role) => canCreateRole(actor.role, role));
 
   const handleSubmit = async () => {
     setErrorMessage("");
@@ -593,7 +630,7 @@ function UserForm({
 
     if (!canSubmit) {
       setErrorMessage(
-        "Enter a name, phone number, allowed role, and password.",
+        "Enter a name, phone number, at least one allowed role, and password.",
       );
       return;
     }
@@ -605,7 +642,7 @@ function UserForm({
         fullName: fullName.trim(),
         password,
         phoneNumber: normalizeAlgerianPhone(phoneNumber),
-        role,
+        roles,
       });
       setFullName("");
       setPhoneNumber("");
@@ -623,14 +660,14 @@ function UserForm({
     <View style={styles.formBox}>
       {errorMessage ? <InlineNotice tone="danger" message={errorMessage} /> : null}
 
-      <ChoiceRow
+      <MultiChoiceRow
         choices={roleOptions.map((option) => ({
           label: roleLabels[option],
           value: option,
         }))}
-        label="Role"
-        onChange={(value) => setRole(value as UserRole)}
-        value={role}
+        label="Roles"
+        onChange={(values) => setRoles(values as UserRole[])}
+        values={roles}
       />
 
       <Field label="Full name" onChangeText={setFullName} value={fullName} />

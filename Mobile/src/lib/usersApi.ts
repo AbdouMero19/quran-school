@@ -9,13 +9,15 @@ type CreateUserInput = {
   fullName: string;
   password: string;
   phoneNumber: string;
-  role: UserRole;
+  roles: UserRole[];
 };
 
 type UpdateUserInput = {
   fullName: string;
   isActive?: boolean;
+  password?: string;
   phoneNumber: string;
+  roles?: UserRole[];
   userId: string;
 };
 

@@ -8,6 +8,7 @@ import type {
   ClassSchedule,
   ClassRow,
   Grade,
+  GradingType,
   Profile,
   ProfileRoleMembership,
   StudentAbsence,
@@ -153,6 +154,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     studentContacts,
     studentMedicalInformation,
     grades,
+    gradingTypes,
     schedules,
     absences,
     announcements,
@@ -213,6 +215,14 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
         .order("id")
         .range(from, to),
     ),
+    readAllRows<GradingType>((from, to) =>
+      supabase
+        .from("grading_types")
+        .select("id, name_en, name_ar, is_active, display_order, created_by")
+        .order("display_order")
+        .order("name_en")
+        .range(from, to),
+    ),
     readAllRows<ClassSchedule>((from, to) =>
       supabase
         .from("class_schedules")
@@ -270,6 +280,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     studentContacts,
     studentMedicalInformation,
     grades,
+    gradingTypes,
     schedules,
     absences,
     announcements,

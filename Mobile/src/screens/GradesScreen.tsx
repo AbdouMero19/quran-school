@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 
 import { GradeCard } from "../components/cards";
 import {
@@ -14,21 +14,22 @@ import {
   Section,
   SmallButton,
 } from "../components/ui";
-import { gradeScorePresets, gradeTypes } from "../constants/school";
+import { defaultGradingTypes, gradeScorePresets } from "../constants/school";
 import { usePagination } from "../hooks/usePagination";
+import { useLanguage } from "../i18n/LanguageContext";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
-import type { AppData, Grade, GradeType, Profile } from "../types";
+import type { AppData, Grade, GradeType, GradingType, Profile } from "../types";
 import { isUuid } from "../utils/ids";
 import {
   canManageSchool,
   className,
+  gradingTypeName,
   isParentOfStudent,
   isStaff,
   matchesSearch,
   profileName,
   studentName,
-  titleCase,
 } from "../utils/school";
 
 type ScreenProps = {
@@ -50,7 +51,9 @@ export function GradesScreen({
   profile,
   setNotice,
 }: ScreenProps) {
+  const { isRTL, translate } = useLanguage();
   const [showForm, setShowForm] = useState(false);
+  const [showTypeManager, setShowTypeManager] = useState(false);
   const [editingGrade, setEditingGrade] = useState<Grade | null>(null);
   const initialStudent = data.students.find(
     (student) => student.id === initialStudentId,
@@ -60,6 +63,8 @@ export function GradesScreen({
   );
   const [typeFilter, setTypeFilter] = useState("__all");
   const [classFilter, setClassFilter] = useState(initialClassFilter ?? "__all");
+  const gradingTypes =
+    data.gradingTypes.length > 0 ? data.gradingTypes : defaultGradingTypes;
   const visibleGrades =
     profile.role === "parent"
       ? data.grades.filter((grade) =>
@@ -87,7 +92,7 @@ export function GradesScreen({
               className(data, grade.class_id),
               profileName(data, grade.teacher_id),
               grade.grade_type,
-              titleCase(grade.grade_type),
+              gradingTypeName(data, grade.grade_type, isRTL),
               grade.score,
               grade.evaluation_date,
               grade.notes,
@@ -118,7 +123,7 @@ export function GradesScreen({
             left.evaluation_date ?? "",
           );
         }),
-    [classFilter, data, query, typeFilter, visibleGrades],
+    [classFilter, data, isRTL, query, typeFilter, visibleGrades],
   );
   const availableClassIds = new Set(visibleGrades.map((grade) => grade.class_id));
   const activeFilterCount =
@@ -134,16 +139,35 @@ export function GradesScreen({
         title="Grades"
         action={
           isStaff(profile.role) ? (
-            <SmallButton
-              label={showForm ? "Close" : "Add grade"}
-              onPress={() => {
-                setEditingGrade(null);
-                setShowForm((value) => !value);
-              }}
-            />
+            <View style={styles.recordActions}>
+              <SmallButton
+                label={showTypeManager ? "Close types" : "Grading types"}
+                onPress={() => {
+                  setShowForm(false);
+                  setEditingGrade(null);
+                  setShowTypeManager((value) => !value);
+                }}
+              />
+              <SmallButton
+                label={showForm ? "Close" : "Add grade"}
+                onPress={() => {
+                  setShowTypeManager(false);
+                  setEditingGrade(null);
+                  setShowForm((value) => !value);
+                }}
+              />
+            </View>
           ) : undefined
         }
       >
+        {showTypeManager ? (
+          <GradingTypesManager
+            gradingTypes={gradingTypes}
+            onRefresh={onRefresh}
+            profile={profile}
+            setNotice={setNotice}
+          />
+        ) : null}
         {showForm ? (
           <GradeForm
             data={data}
@@ -161,7 +185,7 @@ export function GradesScreen({
 
         <SearchFilterPanel
           activeFilterCount={activeFilterCount}
-          collapseFilters={showForm}
+          collapseFilters={showForm || showTypeManager}
           onClear={() => {
             setQuery("");
             setTypeFilter("__all");
@@ -174,9 +198,9 @@ export function GradesScreen({
           <ChoiceRow
             choices={[
               { label: "All", value: "__all" },
-              ...gradeTypes.map((type) => ({
-                label: titleCase(type),
-                value: type,
+              ...gradingTypes.map((type) => ({
+                label: isRTL && type.name_ar ? type.name_ar : type.name_en,
+                value: type.id,
               })),
             ]}
             label="Grade type"
@@ -275,6 +299,7 @@ function GradeForm({
   profile: Profile;
   setNotice: (message: string) => void;
 }) {
+  const { isRTL } = useLanguage();
   const eligibleStudents = data.students.filter(
     (student) => isUuid(student.id) && isUuid(student.class_id),
   );
@@ -286,8 +311,11 @@ function GradeForm({
   const [studentId, setStudentId] = useState(
     editingGrade?.student_id ?? studentChoices[0]?.value ?? "",
   );
+  const availableGradingTypes = (
+    data.gradingTypes.length > 0 ? data.gradingTypes : defaultGradingTypes
+  ).filter((type) => type.is_active || type.id === editingGrade?.grade_type);
   const [gradeType, setGradeType] = useState<GradeType>(
-    editingGrade?.grade_type ?? "participation",
+    editingGrade?.grade_type ?? availableGradingTypes[0]?.id ?? "",
   );
   const [score, setScore] = useState(editingGrade?.score ?? "");
   const [notes, setNotes] = useState(editingGrade?.notes ?? "");
@@ -338,12 +366,12 @@ function GradeForm({
         value={studentId}
       />
       <ChoiceRow
-        choices={gradeTypes.map((type) => ({
-          label: titleCase(type),
-          value: type,
+        choices={availableGradingTypes.map((type) => ({
+          label: isRTL && type.name_ar ? type.name_ar : type.name_en,
+          value: type.id,
         }))}
         label="Grade type"
-        onChange={(value) => setGradeType(value as GradeType)}
+        onChange={setGradeType}
         value={gradeType}
       />
       <ChoiceRow
@@ -363,10 +391,177 @@ function GradeForm({
       />
       <Field label="Notes" multiline onChangeText={setNotes} value={notes} />
       <PrimaryButton
-        disabled={!studentId || score.trim().length < 1 || isSubmitting}
+        disabled={!studentId || !gradeType || score.trim().length < 1 || isSubmitting}
         label={isSubmitting ? "Saving..." : editingGrade ? "Update grade" : "Save grade"}
         onPress={handleSubmit}
       />
+    </View>
+  );
+}
+
+function GradingTypesManager({
+  gradingTypes,
+  onRefresh,
+  profile,
+  setNotice,
+}: {
+  gradingTypes: GradingType[];
+  onRefresh: () => void;
+  profile: Profile;
+  setNotice: (message: string) => void;
+}) {
+  const { isRTL, translate } = useLanguage();
+  const [nameEn, setNameEn] = useState("");
+  const [nameAr, setNameAr] = useState("");
+  const [editingTypeId, setEditingTypeId] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const editingType = gradingTypes.find((type) => type.id === editingTypeId);
+
+  const resetForm = () => {
+    setEditingTypeId(null);
+    setNameEn("");
+    setNameAr("");
+  };
+
+  const beginEdit = (gradingType: GradingType) => {
+    setEditingTypeId(gradingType.id);
+    setNameEn(gradingType.name_en);
+    setNameAr(gradingType.name_ar ?? "");
+  };
+
+  const handleSave = async () => {
+    if (nameEn.trim().length < 2) {
+      setNotice("Enter a grading type name.");
+      return;
+    }
+
+    setIsSaving(true);
+    setNotice("");
+    const payload = {
+      name_ar: nameAr.trim() || null,
+      name_en: nameEn.trim(),
+    };
+    const request = editingType
+      ? supabase.from("grading_types").update(payload).eq("id", editingType.id)
+      : supabase.from("grading_types").insert({
+          ...payload,
+          created_by: profile.id,
+          display_order:
+            Math.max(0, ...gradingTypes.map((type) => type.display_order)) + 10,
+        });
+    const { error } = await request;
+
+    if (error) {
+      setNotice(error.message);
+    } else {
+      setNotice(editingType ? "Grading type updated." : "Grading type created.");
+      resetForm();
+      onRefresh();
+    }
+
+    setIsSaving(false);
+  };
+
+  const toggleActive = async (gradingType: GradingType) => {
+    setNotice("");
+    const { error } = await supabase
+      .from("grading_types")
+      .update({ is_active: !gradingType.is_active })
+      .eq("id", gradingType.id);
+
+    if (error) {
+      setNotice(error.message);
+    } else {
+      setNotice(
+        gradingType.is_active
+          ? "Grading type deactivated."
+          : "Grading type activated.",
+      );
+      onRefresh();
+    }
+  };
+
+  return (
+    <View style={styles.formBox}>
+      <Field
+        label="Grading type name (English)"
+        onChangeText={setNameEn}
+        value={nameEn}
+      />
+      <Field
+        label="Grading type name (Arabic)"
+        onChangeText={setNameAr}
+        value={nameAr}
+      />
+      <View style={styles.recordActions}>
+        <PrimaryButton
+          disabled={isSaving}
+          label={
+            isSaving
+              ? "Saving..."
+              : editingType
+                ? "Update grading type"
+                : "Add grading type"
+          }
+          onPress={handleSave}
+        />
+        {editingType ? <SmallButton label="Cancel" onPress={resetForm} /> : null}
+      </View>
+
+      <View style={styles.stackSmall}>
+        {gradingTypes.map((gradingType) => (
+          <View key={gradingType.id} style={styles.itemCard}>
+            <View style={styles.itemHeader}>
+              <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>
+                {isRTL && gradingType.name_ar
+                  ? gradingType.name_ar
+                  : gradingType.name_en}
+              </Text>
+              <Text style={[styles.badgeText, isRTL && styles.rtlText]}>
+                {translate(gradingType.is_active ? "Active" : "Inactive")}
+              </Text>
+            </View>
+            <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+              {gradingType.name_en}
+              {gradingType.name_ar ? ` / ${gradingType.name_ar}` : ""}
+            </Text>
+            <View style={styles.recordActions}>
+              <EditButton
+                label="Modify grading type"
+                onPress={() => beginEdit(gradingType)}
+              />
+              <SmallButton
+                label={gradingType.is_active ? "Deactivate" : "Activate"}
+                onPress={() => void toggleActive(gradingType)}
+              />
+              {canManageSchool(profile.role) ? (
+                <DeleteButton
+                  confirmMessage="This grading type will be permanently deleted. Types already used by grades cannot be deleted; deactivate them instead."
+                  label="Delete grading type"
+                  onConfirm={async () => {
+                    const { error } = await supabase
+                      .from("grading_types")
+                      .delete()
+                      .eq("id", gradingType.id);
+
+                    if (error) {
+                      setNotice(error.message);
+                      return false;
+                    }
+
+                    setNotice("Grading type deleted.");
+                    if (editingTypeId === gradingType.id) {
+                      resetForm();
+                    }
+                    onRefresh();
+                    return true;
+                  }}
+                />
+              ) : null}
+            </View>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }

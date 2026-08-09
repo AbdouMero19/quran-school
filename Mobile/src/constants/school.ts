@@ -3,7 +3,7 @@ import type {
   Audience,
   DayOfWeek,
   GovernmentSchoolLevel,
-  GradeType,
+  GradingType,
   OrphanStatus,
   ParentRelationship,
   ParentsMaritalStatus,
@@ -20,6 +20,7 @@ export const emptyData: AppData = {
   studentContacts: [],
   studentMedicalInformation: [],
   grades: [],
+  gradingTypes: [],
   schedules: [],
   absences: [],
   announcements: [],
@@ -66,12 +67,47 @@ export const parentsMaritalStatusLabels: Record<ParentsMaritalStatus, string> = 
   other: "Other family situation",
 };
 
-export const gradeTypes: GradeType[] = [
-  "participation",
-  "attendance",
-  "memorization",
-  "discipline",
-  "exam",
+export const defaultGradingTypes: GradingType[] = [
+  {
+    id: "participation",
+    name_en: "Participation",
+    name_ar: "\u0627\u0644\u0645\u0634\u0627\u0631\u0643\u0629",
+    is_active: true,
+    display_order: 10,
+    created_by: null,
+  },
+  {
+    id: "attendance",
+    name_en: "Attendance",
+    name_ar: "\u0627\u0644\u062d\u0636\u0648\u0631",
+    is_active: true,
+    display_order: 20,
+    created_by: null,
+  },
+  {
+    id: "memorization",
+    name_en: "Memorization",
+    name_ar: "\u0627\u0644\u062d\u0641\u0638",
+    is_active: true,
+    display_order: 30,
+    created_by: null,
+  },
+  {
+    id: "discipline",
+    name_en: "Discipline",
+    name_ar: "\u0627\u0644\u0627\u0646\u0636\u0628\u0627\u0637",
+    is_active: true,
+    display_order: 40,
+    created_by: null,
+  },
+  {
+    id: "exam",
+    name_en: "Exam",
+    name_ar: "\u0627\u0644\u0627\u062e\u062a\u0628\u0627\u0631",
+    is_active: true,
+    display_order: 50,
+    created_by: null,
+  },
 ];
 
 export const gradeScorePresets = [

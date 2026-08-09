@@ -6,6 +6,7 @@ import type { Announcement, AppData, ClassRow, Grade, Student } from "../types";
 import {
   className,
   formatDate,
+  gradingTypeName,
   profileName,
   studentParentNames,
   studentName,
@@ -102,7 +103,7 @@ export function GradeCard({ data, grade }: { data: AppData; grade: Grade }) {
         <Text style={styles.scoreText}>{translate(grade.score)}</Text>
       </View>
       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
-        {className(data, grade.class_id)} - {translate(titleCase(grade.grade_type))}
+        {className(data, grade.class_id)} - {gradingTypeName(data, grade.grade_type, isRTL)}
       </Text>
       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
         {formatDate(grade.evaluation_date)}

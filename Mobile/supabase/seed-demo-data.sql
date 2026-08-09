@@ -164,7 +164,7 @@ begin
     students.id,
     students.class_id,
     classes.teacher_id,
-    grade_rows.grade_type::grade_type,
+    grade_rows.grade_type::text,
     grade_rows.score,
     current_date - grade_rows.days_ago,
     grade_rows.notes
