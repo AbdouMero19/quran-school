@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { MetricCard, Section } from "../components/ui";
 import { styles } from "../theme/styles";
 import type { AppData } from "../types";
+import { hasProfileRole } from "../utils/school";
 
 export function StatsScreen({ data }: { data: AppData }) {
   const currentMonth = new Date().toISOString().slice(0, 7);
@@ -46,25 +47,25 @@ export function StatsScreen({ data }: { data: AppData }) {
           <MetricCard
             label="Parents"
             value={String(
-              data.profiles.filter((person) => person.role === "parent").length,
+              data.profiles.filter((person) => hasProfileRole(person, "parent")).length,
             )}
           />
           <MetricCard
             label="Teachers"
             value={String(
-              data.profiles.filter((person) => person.role === "teacher").length,
+              data.profiles.filter((person) => hasProfileRole(person, "teacher")).length,
             )}
           />
           <MetricCard
             label="Admins"
             value={String(
-              data.profiles.filter((person) => person.role === "admin").length,
+              data.profiles.filter((person) => hasProfileRole(person, "admin")).length,
             )}
           />
           <MetricCard
             label="Directors"
             value={String(
-              data.profiles.filter((person) => person.role === "director").length,
+              data.profiles.filter((person) => hasProfileRole(person, "director")).length,
             )}
           />
         </View>

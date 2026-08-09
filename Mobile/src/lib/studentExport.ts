@@ -41,8 +41,8 @@ function getStudentContacts(data: AppData, student: Student): ExportContact[] {
   const contactOnlyRecords = data.studentContacts
     .filter((contact) => contact.student_id === student.id)
     .map((contact) => ({
-      fullName: contact.full_name ?? contact.email ?? "",
-      phoneNumber: contact.phone_number ?? "",
+      fullName: contact.full_name ?? "",
+      phoneNumber: contact.phone_number,
     }));
 
   return [...accountContacts, ...contactOnlyRecords];

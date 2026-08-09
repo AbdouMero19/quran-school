@@ -23,13 +23,6 @@ export function normalizeAlgerianPhone(value: string) {
   throw new Error("Enter a valid phone number such as 0555555555.");
 }
 
-export function normalizeParentIdentifier(value: string) {
-  const identifier = value.trim();
-  return identifier.includes("@")
-    ? identifier.toLowerCase()
-    : normalizeAlgerianPhone(identifier);
-}
-
 export function toLocalAlgerianPhone(value: string | null | undefined) {
   const compact = compactPhoneNumber(value ?? "");
   return ALGERIAN_E164_PHONE.test(compact)

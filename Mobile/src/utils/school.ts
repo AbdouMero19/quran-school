@@ -1,10 +1,13 @@
-import type { AppData, Student, UserRole } from "../types";
+import type { AppData, Profile, Student, UserRole } from "../types";
 
 export const isStaff = (role: UserRole) =>
   role === "director" || role === "admin" || role === "teacher";
 
 export const canManageSchool = (role: UserRole) =>
   role === "director" || role === "admin";
+
+export const hasProfileRole = (profile: Profile, role: UserRole) =>
+  (profile.roles ?? [profile.role]).includes(role);
 
 export const canCreateRole = (actorRole: UserRole, targetRole: UserRole) => {
   return (

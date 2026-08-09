@@ -66,9 +66,16 @@ export type ScreenNavigationTarget =
 export type Profile = {
   id: string;
   role: UserRole;
+  roles?: UserRole[];
+  role_memberships?: ProfileRoleMembership[];
   full_name: string;
   phone_number: string | null;
   is_active: boolean | null;
+};
+
+export type ProfileRoleMembership = {
+  role: UserRole;
+  is_active: boolean;
 };
 
 export type ClassRow = {
@@ -109,8 +116,7 @@ export type StudentContact = {
   id: string;
   student_id: string;
   full_name: string | null;
-  email: string | null;
-  phone_number: string | null;
+  phone_number: string;
   relationship: ParentRelationship;
   is_primary: boolean | null;
   created_by: string | null;

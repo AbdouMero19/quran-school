@@ -9,6 +9,7 @@ import type {
   ClassRow,
   Grade,
   Profile,
+  ProfileRoleMembership,
   StudentAbsence,
   Student,
   StudentContact,
@@ -63,12 +64,48 @@ export async function fetchUserProfile(userId: string) {
     throw new Error(error.message);
   }
 
-  return (data as Profile | null) ?? null;
+  if (!data) {
+    return null;
+  }
+
+  const memberships = await fetchUserRoleMemberships();
+
+  return {
+    ...(data as Profile),
+    role_memberships: memberships,
+    roles: memberships.map((membership) => membership.role),
+  };
+}
+
+export async function fetchUserRoleMemberships() {
+  const { data, error } = await supabase.rpc("get_my_profile_roles");
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return ((data ?? []) as Array<{
+    assigned_role: ProfileRoleMembership["role"];
+    is_active: boolean;
+  }>).map((row) => ({
+    is_active: row.is_active,
+    role: row.assigned_role,
+  }));
+}
+
+export async function selectCurrentUserRole(role: ProfileRoleMembership["role"]) {
+  const { error } = await supabase.rpc("select_current_user_role", {
+    target_role: role,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
 }
 
 export async function fetchSchoolData(currentProfile: Profile): Promise<AppData> {
   const isAdminLike = canManageSchool(currentProfile.role);
-  const profileRows = await readAllRows<Profile>((from, to) =>
+  const rawProfileRows = await readAllRows<Profile>((from, to) =>
     supabase
       .from("profiles")
       .select("id, role, full_name, phone_number, is_active")
@@ -76,6 +113,38 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
       .order("id")
       .range(from, to),
   ).catch(() => (isAdminLike ? [] : [currentProfile]));
+
+  const roleMembershipRows = await readAllRows<{
+    profile_id: string;
+    role: ProfileRoleMembership["role"];
+    is_active: boolean;
+  }>((from, to) =>
+    supabase
+      .from("profile_roles")
+      .select("profile_id, role, is_active")
+      .order("profile_id")
+      .order("role")
+      .range(from, to),
+  ).catch(() => []);
+
+  const profileRows = rawProfileRows.map((profileRow) => {
+    const memberships = roleMembershipRows
+      .filter((membership) => membership.profile_id === profileRow.id)
+      .map(({ is_active, role }) => ({ is_active, role }));
+
+    if (profileRow.id === currentProfile.id && memberships.length === 0) {
+      return currentProfile;
+    }
+
+    return {
+      ...profileRow,
+      role_memberships: memberships,
+      roles:
+        memberships.length > 0
+          ? memberships.map((membership) => membership.role)
+          : [profileRow.role],
+    };
+  });
 
   const [
     classes,
@@ -121,7 +190,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     readAllRows<StudentContact>((from, to) =>
       supabase
         .from("student_contacts")
-        .select("id, student_id, full_name, email, phone_number, relationship, is_primary, created_by")
+        .select("id, student_id, full_name, phone_number, relationship, is_primary, created_by")
         .order("id")
         .range(from, to),
     ),

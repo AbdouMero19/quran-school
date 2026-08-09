@@ -20,7 +20,7 @@ import {
   parentsMaritalStatuses,
 } from "../constants/school";
 import { styles } from "../theme/styles";
-import { normalizeParentIdentifier } from "../utils/phone";
+import { normalizeAlgerianPhone } from "../utils/phone";
 import type {
   AppData,
   ClassRow,
@@ -52,6 +52,7 @@ import {
   canManageSchool,
   className,
   formatDate,
+  hasProfileRole,
   profileName,
   studentParentIds,
   studentName,
@@ -1002,25 +1003,31 @@ function ContactEditForm({
   setNotice: (message: string) => void;
 }) {
   const [fullName, setFullName] = useState(contact.full_name ?? "");
-  const [email, setEmail] = useState(contact.email ?? "");
-  const [phone, setPhone] = useState(contact.phone_number ?? "");
+  const [phone, setPhone] = useState(contact.phone_number);
   const [relationship, setRelationship] = useState<ParentRelationship>(
     normalizeParentRelationship(contact.relationship),
   );
   const [isSaving, setIsSaving] = useState(false);
 
   const handleSave = async () => {
-    if (!email.trim() && !phone.trim()) {
-      setNotice("Enter a contact email or phone.");
+    if (!phone.trim()) {
+      setNotice("Enter a contact phone number.");
       return;
     }
 
     setIsSaving(true);
+    let normalizedPhone: string;
+    try {
+      normalizedPhone = normalizeAlgerianPhone(phone);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Invalid phone number.");
+      setIsSaving(false);
+      return;
+    }
     const { error } = await supabase.rpc("update_student_contact", {
       target_contact_id: contact.id,
-      target_email: email.trim().toLowerCase() || null,
       target_full_name: fullName.trim() || null,
-      target_phone_number: phone.trim() || null,
+      target_phone_number: normalizedPhone,
       target_relationship: relationship,
     });
 
@@ -1038,13 +1045,6 @@ function ContactEditForm({
   return (
     <View style={styles.contactDraft}>
       <Field label="Contact full name" onChangeText={setFullName} value={fullName} />
-      <Field
-        autoCapitalize="none"
-        keyboardType="email-address"
-        label="Contact email"
-        onChangeText={setEmail}
-        value={email}
-      />
       <Field
         keyboardType="phone-pad"
         label="Contact phone"
@@ -1088,7 +1088,6 @@ function ContactManagementForm({
     useState<ParentRelationship>("other");
   const [showContactOnly, setShowContactOnly] = useState(false);
   const [contactName, setContactName] = useState("");
-  const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [contactRelationship, setContactRelationship] =
     useState<ParentRelationship>("other");
@@ -1096,8 +1095,9 @@ function ContactManagementForm({
   const linkedParentIds = studentParentIds(data, student);
   const availableParents = data.profiles.filter(
     (person) =>
-      person.role === "parent" &&
-      person.is_active !== false &&
+      hasProfileRole(person, "parent") &&
+      (person.role_memberships?.find((membership) => membership.role === "parent")
+        ?.is_active ?? person.is_active !== false) &&
       !linkedParentIds.includes(person.id),
   );
   const normalizedSearch = parentSearch.trim().toLowerCase();
@@ -1122,7 +1122,6 @@ function ContactManagementForm({
     setParentRelationship("other");
     setShowContactOnly(false);
     setContactName("");
-    setContactEmail("");
     setContactPhone("");
     setContactRelationship("other");
   }, [student.id]);
@@ -1134,7 +1133,7 @@ function ContactManagementForm({
     }
 
     if (!isManager && !identifier.trim()) {
-      setNotice("Enter the parent's email or full phone number.");
+      setNotice("Enter the parent's phone number.");
       return;
     }
 
@@ -1143,7 +1142,7 @@ function ContactManagementForm({
     let normalizedIdentifier = identifier.trim();
     if (!isManager) {
       try {
-        normalizedIdentifier = normalizeParentIdentifier(identifier);
+        normalizedIdentifier = normalizeAlgerianPhone(identifier);
       } catch (error) {
         setNotice(error instanceof Error ? error.message : "Invalid phone number.");
         setIsSaving(false);
@@ -1156,8 +1155,8 @@ function ContactManagementForm({
           target_relationship: parentRelationship,
           target_student_id: student.id,
         })
-      : supabase.rpc("link_secondary_parent_by_identifier", {
-          target_identifier: normalizedIdentifier,
+      : supabase.rpc("link_secondary_parent_by_phone", {
+          target_phone_number: normalizedIdentifier,
           target_relationship: parentRelationship,
           target_student_id: student.id,
         });
@@ -1171,12 +1170,11 @@ function ContactManagementForm({
 
     if (!isManager && wasLinked === false) {
       const missingIdentifier = identifier.trim();
-      setContactEmail(missingIdentifier.includes("@") ? missingIdentifier : "");
-      setContactPhone(missingIdentifier.includes("@") ? "" : missingIdentifier);
+      setContactPhone(missingIdentifier);
       setContactRelationship(parentRelationship);
       setShowContactOnly(true);
       setNotice(
-        "No active parent account matched that email or phone. You can add that person as a contact-only record below.",
+        "No active parent account matched that phone number. You can add that person as a contact-only record below.",
       );
       setIsSaving(false);
       return;
@@ -1192,17 +1190,24 @@ function ContactManagementForm({
   };
 
   const handleContactOnly = async () => {
-    if (!contactEmail.trim() && !contactPhone.trim()) {
-      setNotice("Enter a contact email or phone.");
+    if (!contactPhone.trim()) {
+      setNotice("Enter a contact phone number.");
       return;
     }
 
     setIsSaving(true);
     setNotice("");
+    let normalizedPhone: string;
+    try {
+      normalizedPhone = normalizeAlgerianPhone(contactPhone);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Invalid phone number.");
+      setIsSaving(false);
+      return;
+    }
     const { error } = await supabase.rpc("add_student_contact", {
-      target_email: contactEmail.trim().toLowerCase() || null,
       target_full_name: contactName.trim() || null,
-      target_phone_number: contactPhone.trim() || null,
+      target_phone_number: normalizedPhone,
       target_relationship: contactRelationship,
       target_student_id: student.id,
     });
@@ -1214,7 +1219,6 @@ function ContactManagementForm({
     }
 
     setContactName("");
-    setContactEmail("");
     setContactPhone("");
     setContactRelationship("other");
     setShowContactOnly(false);
@@ -1259,8 +1263,8 @@ function ContactManagementForm({
         </>
       ) : (
         <Field
-          autoCapitalize="none"
-          label="Parent email or full phone number"
+          keyboardType="phone-pad"
+          label="Parent phone number"
           onChangeText={setIdentifier}
           value={identifier}
         />
@@ -1293,13 +1297,6 @@ function ContactManagementForm({
             value={contactName}
           />
           <Field
-            autoCapitalize="none"
-            keyboardType="email-address"
-            label="Contact email"
-            onChangeText={setContactEmail}
-            value={contactEmail}
-          />
-          <Field
             keyboardType="phone-pad"
             label="Contact phone"
             onChangeText={setContactPhone}
@@ -1314,7 +1311,7 @@ function ContactManagementForm({
             value={contactRelationship}
           />
           <PrimaryButton
-            disabled={isSaving || (!contactEmail.trim() && !contactPhone.trim())}
+            disabled={isSaving || !contactPhone.trim()}
             label={isSaving ? "Adding..." : "Save contact"}
             onPress={handleContactOnly}
           />
@@ -1709,11 +1706,6 @@ export function StudentDetailModal({
                         {translate(contact.is_primary ? "Primary" : "Contact only")}
                       </Text>
                     </View>
-                    {contact.email ? (
-                      <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
-                        {translate("Email")}: {contact.email}
-                      </Text>
-                    ) : null}
                     {contact.phone_number ? (
                       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
                         {translate("Phone")}: {contact.phone_number}

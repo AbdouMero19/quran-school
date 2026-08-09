@@ -15,6 +15,7 @@ import { AppFrame } from "./src/components/AppFrame";
 import { LanguageToggle } from "./src/components/LanguageToggle";
 import {
   CenteredState,
+  ChoiceRow,
   InlineNotice,
   PrimaryButton,
   SmallButton,
@@ -22,7 +23,12 @@ import {
 import { roleLabels, schoolName } from "./src/constants/school";
 import { createDemoData } from "./src/data/demoData";
 import { LanguageProvider, useLanguage } from "./src/i18n/LanguageContext";
-import { emptyData, fetchSchoolData, fetchUserProfile } from "./src/lib/schoolData";
+import {
+  emptyData,
+  fetchSchoolData,
+  fetchUserProfile,
+  selectCurrentUserRole,
+} from "./src/lib/schoolData";
 import {
   registerForPushNotifications,
   unregisterCurrentPushToken,
@@ -37,6 +43,7 @@ import type {
   Profile,
   ScreenNavigationTarget,
   TabKey,
+  UserRole,
 } from "./src/types";
 
 function SchoolApp() {
@@ -50,6 +57,11 @@ function SchoolApp() {
   const [isBooting, setIsBooting] = useState(true);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [notice, setNotice] = useState("");
+  const [availableRoles, setAvailableRoles] = useState<UserRole[]>([]);
+  const [roleChoice, setRoleChoice] = useState<UserRole | null>(null);
+  const [isChoosingRole, setIsChoosingRole] = useState(false);
+  const [isSelectingRole, setIsSelectingRole] = useState(false);
+  const [roleSelectionError, setRoleSelectionError] = useState("");
   const contentScrollRef = useRef<ScrollView>(null);
 
   const loadData = useCallback(async (currentProfile: Profile) => {
@@ -69,7 +81,7 @@ function SchoolApp() {
   }, []);
 
   const loadProfile = useCallback(
-    async (userId: string) => {
+    async (userId: string, requireRoleSelection = true) => {
       setIsLoadingData(true);
       setNotice("");
 
@@ -85,9 +97,25 @@ function SchoolApp() {
           return;
         }
 
+        const activeRoles = (profileRow.role_memberships ?? [])
+          .filter((membership) => membership.is_active)
+          .map((membership) => membership.role);
+
+        setAvailableRoles(activeRoles);
         setProfile(profileRow);
         setNavigationTarget(null);
         setActiveTab("overview");
+
+        if (requireRoleSelection && activeRoles.length > 1) {
+          setRoleChoice(
+            activeRoles.includes(profileRow.role) ? profileRow.role : activeRoles[0],
+          );
+          setIsChoosingRole(true);
+          setData(emptyData);
+          return;
+        }
+
+        setIsChoosingRole(false);
 
         if (profileRow.role === "parent" && profileRow.is_active === false) {
           setData(emptyData);
@@ -120,7 +148,7 @@ function SchoolApp() {
 
       setSession(sessionData.session);
       if (sessionData.session?.user.id) {
-        await loadProfile(sessionData.session.user.id);
+        await loadProfile(sessionData.session.user.id, true);
       }
       setIsBooting(false);
     };
@@ -129,15 +157,19 @@ function SchoolApp() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
 
-      if (nextSession?.user.id) {
-        void loadProfile(nextSession.user.id);
+      if (event === "SIGNED_IN" && nextSession?.user.id) {
+        void loadProfile(nextSession.user.id, true);
       } else {
-        setProfile(null);
-        setData(emptyData);
-        setNavigationTarget(null);
+        if (!nextSession) {
+          setProfile(null);
+          setData(emptyData);
+          setNavigationTarget(null);
+          setAvailableRoles([]);
+          setIsChoosingRole(false);
+        }
       }
     });
 
@@ -246,6 +278,36 @@ function SchoolApp() {
     await loadData(updatedProfile);
   };
 
+  const handleRoleSelected = async () => {
+    if (!session?.user.id || !roleChoice) {
+      return;
+    }
+
+    setIsSelectingRole(true);
+    setRoleSelectionError("");
+
+    try {
+      await selectCurrentUserRole(roleChoice);
+      const selectedProfile = await fetchUserProfile(session.user.id);
+
+      if (!selectedProfile) {
+        throw new Error("Your profile could not be reloaded.");
+      }
+
+      setProfile(selectedProfile);
+      setIsChoosingRole(false);
+      setNavigationTarget(null);
+      setActiveTab("overview");
+      await loadData(selectedProfile);
+    } catch (error) {
+      setRoleSelectionError(
+        error instanceof Error ? error.message : "Could not select this role.",
+      );
+    } finally {
+      setIsSelectingRole(false);
+    }
+  };
+
   const handleSignOut = async () => {
     try {
       await unregisterCurrentPushToken();
@@ -258,6 +320,8 @@ function SchoolApp() {
     setProfile(null);
     setData(emptyData);
     setNotice("");
+    setAvailableRoles([]);
+    setIsChoosingRole(false);
   };
 
   if (!hasSupabaseCredentials) {
@@ -283,6 +347,45 @@ function SchoolApp() {
     return (
       <AppFrame>
         <LoginScreen notice={notice} onRegistrationSubmitted={loadProfile} />
+      </AppFrame>
+    );
+  }
+
+  if (isChoosingRole && availableRoles.length > 1) {
+    return (
+      <AppFrame>
+        <View style={styles.pendingShell}>
+          <View style={styles.pendingHeader}>
+            <LanguageToggle light />
+          </View>
+          <View style={styles.pendingPanel}>
+            <View style={styles.pendingIcon}>
+              <Ionicons color="#168f7d" name="people-outline" size={42} />
+            </View>
+            <Text style={styles.pendingTitle}>{translate("Choose account")}</Text>
+            <Text style={styles.pendingBody}>
+              {translate("Choose the role you want to use for this session.")}
+            </Text>
+            {roleSelectionError ? (
+              <InlineNotice tone="danger" message={roleSelectionError} />
+            ) : null}
+            <ChoiceRow
+              choices={availableRoles.map((role) => ({
+                label: roleLabels[role],
+                value: role,
+              }))}
+              label="Role"
+              onChange={(value) => setRoleChoice(value as UserRole)}
+              value={roleChoice ?? availableRoles[0]}
+            />
+            <PrimaryButton
+              disabled={isSelectingRole}
+              label={isSelectingRole ? "Opening account..." : "Continue"}
+              onPress={handleRoleSelected}
+            />
+            <SmallButton label="Sign out" onPress={handleSignOut} />
+          </View>
+        </View>
       </AppFrame>
     );
   }

@@ -14,7 +14,7 @@ import {
   Section,
   SmallButton,
 } from "../components/ui";
-import { roleLabels } from "../constants/school";
+import { parentRelationshipLabels, roleLabels } from "../constants/school";
 import { usePagination } from "../hooks/usePagination";
 import { useLanguage } from "../i18n/LanguageContext";
 import {
@@ -24,9 +24,15 @@ import {
 } from "../lib/usersApi";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
-import type { AppData, Profile, UserRole } from "../types";
+import type { AppData, ParentRelationship, Profile, UserRole } from "../types";
 import { normalizeAlgerianPhone, toLocalAlgerianPhone } from "../utils/phone";
-import { canCreateRole, matchesSearch, titleCase } from "../utils/school";
+import {
+  canCreateRole,
+  className,
+  hasProfileRole,
+  matchesSearch,
+  studentName,
+} from "../utils/school";
 
 type ScreenProps = {
   data: AppData;
@@ -36,6 +42,65 @@ type ScreenProps = {
   profile: Profile;
   setNotice: (message: string) => void;
 };
+
+type MatchingStudentContact = {
+  classLabel: string;
+  contactName: string;
+  isPrimary: boolean;
+  relationship: ParentRelationship;
+  studentId: string;
+  studentLabel: string;
+};
+
+function comparablePhone(value: string | null | undefined) {
+  if (!value) {
+    return "";
+  }
+
+  try {
+    return normalizeAlgerianPhone(value);
+  } catch {
+    return value.replace(/[^0-9+]/g, "");
+  }
+}
+
+function matchingStudentContacts(data: AppData, parent: Profile) {
+  const parentPhone = comparablePhone(parent.phone_number);
+  const matches = new Map<string, MatchingStudentContact>();
+
+  if (!parentPhone) {
+    return [];
+  }
+
+  data.studentContacts.forEach((contact) => {
+    if (comparablePhone(contact.phone_number) !== parentPhone) {
+      return;
+    }
+
+    const student = data.students.find((item) => item.id === contact.student_id);
+    if (!student) {
+      return;
+    }
+
+    const existing = matches.get(student.id);
+    if (existing && (existing.isPrimary || !contact.is_primary)) {
+      return;
+    }
+
+    matches.set(student.id, {
+      classLabel: className(data, student.class_id),
+      contactName: contact.full_name ?? parent.full_name,
+      isPrimary: contact.is_primary === true,
+      relationship: contact.relationship,
+      studentId: student.id,
+      studentLabel: studentName(student),
+    });
+  });
+
+  return [...matches.values()].sort((left, right) =>
+    left.studentLabel.localeCompare(right.studentLabel),
+  );
+}
 
 export function UsersScreen({
   data,
@@ -48,6 +113,8 @@ export function UsersScreen({
   const [showForm, setShowForm] = useState(Boolean(initialCreateRole));
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [approvingParentId, setApprovingParentId] = useState<string | null>(null);
+  const [reviewingParentId, setReviewingParentId] = useState<string | null>(null);
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState("__all");
   const [statusFilter, setStatusFilter] = useState("__all");
@@ -55,7 +122,8 @@ export function UsersScreen({
     () =>
       data.profiles.filter(
         (person) =>
-          (roleFilter === "__all" || person.role === roleFilter) &&
+          (roleFilter === "__all" ||
+            hasProfileRole(person, roleFilter as UserRole)) &&
           (statusFilter === "__all" ||
             (statusFilter === "active"
               ? person.is_active !== false
@@ -64,8 +132,8 @@ export function UsersScreen({
             query,
             person.full_name,
             person.phone_number,
-            person.role,
-            roleLabels[person.role],
+            ...(person.roles ?? [person.role]),
+            ...(person.roles ?? [person.role]).map((role) => roleLabels[role]),
           ),
       ),
     [data.profiles, query, roleFilter, statusFilter],
@@ -74,23 +142,32 @@ export function UsersScreen({
     filteredProfiles,
     `${query}\u0000${roleFilter}\u0000${statusFilter}`,
   );
-  const staff = pagination.pageItems.filter((person) => person.role !== "parent");
-  const parents = pagination.pageItems.filter((person) => person.role === "parent");
+  const staff = pagination.pageItems.filter((person) =>
+    (["director", "admin", "teacher"] as UserRole[]).some((role) =>
+      hasProfileRole(person, role),
+    ),
+  );
+  const parents = pagination.pageItems.filter(
+    (person) => hasProfileRole(person, "parent") && !staff.includes(person),
+  );
   const activeFilterCount =
     Number(roleFilter !== "__all") + Number(statusFilter !== "__all");
 
-  const handleApproveParent = async (parentId: string) => {
+  const handleApproveParent = async (parentId: string, studentIds: string[]) => {
     setApprovingParentId(parentId);
     setNotice("");
 
     const { error } = await supabase.rpc("approve_parent_profile", {
       target_parent_id: parentId,
+      target_student_ids: studentIds,
     });
 
     if (error) {
       setNotice(error.message);
     } else {
       setNotice("Parent account approved.");
+      setReviewingParentId(null);
+      setSelectedStudentIds([]);
       onRefresh();
     }
 
@@ -136,7 +213,9 @@ export function UsersScreen({
 
         <SearchFilterPanel
           activeFilterCount={activeFilterCount}
-          collapseFilters={showForm || editingUserId !== null}
+          collapseFilters={
+            showForm || editingUserId !== null || reviewingParentId !== null
+          }
           onClear={() => {
             setQuery("");
             setRoleFilter("__all");
@@ -177,8 +256,15 @@ export function UsersScreen({
           <>
             {staff.length > 0 ? (
               <UserGroup
+                approvingParentId={approvingParentId}
                 currentUserId={profile.id}
+                data={data}
                 editingUserId={editingUserId}
+                onApproveParent={handleApproveParent}
+                onApprovalReviewChange={(parentId) => {
+                  setReviewingParentId(parentId);
+                  setSelectedStudentIds([]);
+                }}
                 onDeleteUser={handleDeleteUser}
                 onEditingUserChange={(userId) => {
                   setEditingUserId(userId);
@@ -187,6 +273,15 @@ export function UsersScreen({
                   }
                 }}
                 onRefresh={onRefresh}
+                onStudentAssociationToggle={(studentId) =>
+                  setSelectedStudentIds((current) =>
+                    current.includes(studentId)
+                      ? current.filter((id) => id !== studentId)
+                      : [...current, studentId],
+                  )
+                }
+                reviewingParentId={reviewingParentId}
+                selectedStudentIds={selectedStudentIds}
                 setNotice={setNotice}
                 title="Staff"
                 users={staff}
@@ -194,10 +289,15 @@ export function UsersScreen({
             ) : null}
             {parents.length > 0 ? (
               <UserGroup
+                data={data}
                 approvingParentId={approvingParentId}
                 currentUserId={profile.id}
                 editingUserId={editingUserId}
                 onApproveParent={handleApproveParent}
+                onApprovalReviewChange={(parentId) => {
+                  setReviewingParentId(parentId);
+                  setSelectedStudentIds([]);
+                }}
                 onDeleteUser={handleDeleteUser}
                 onEditingUserChange={(userId) => {
                   setEditingUserId(userId);
@@ -206,6 +306,15 @@ export function UsersScreen({
                   }
                 }}
                 onRefresh={onRefresh}
+                onStudentAssociationToggle={(studentId) =>
+                  setSelectedStudentIds((current) =>
+                    current.includes(studentId)
+                      ? current.filter((id) => id !== studentId)
+                      : [...current, studentId],
+                  )
+                }
+                reviewingParentId={reviewingParentId}
+                selectedStudentIds={selectedStudentIds}
                 setNotice={setNotice}
                 title="Parents"
                 users={parents}
@@ -230,22 +339,32 @@ export function UsersScreen({
 function UserGroup({
   approvingParentId,
   currentUserId,
+  data,
   editingUserId,
   onApproveParent,
+  onApprovalReviewChange,
   onDeleteUser,
   onEditingUserChange,
   onRefresh,
+  onStudentAssociationToggle,
+  reviewingParentId,
+  selectedStudentIds,
   setNotice,
   title,
   users,
 }: {
   approvingParentId?: string | null;
   currentUserId: string;
+  data: AppData;
   editingUserId: string | null;
-  onApproveParent?: (parentId: string) => void;
+  onApproveParent?: (parentId: string, studentIds: string[]) => void;
+  onApprovalReviewChange?: (parentId: string | null) => void;
   onDeleteUser: (userId: string) => Promise<boolean>;
   onEditingUserChange: (userId: string | null) => void;
   onRefresh: () => void;
+  onStudentAssociationToggle?: (studentId: string) => void;
+  reviewingParentId?: string | null;
+  selectedStudentIds?: string[];
   setNotice: (message: string) => void;
   title: string;
   users: Profile[];
@@ -258,12 +377,24 @@ function UserGroup({
         {translate(title)}
       </Text>
       <View style={styles.stackSmall}>
-        {users.map((user) => (
+        {users.map((user) => {
+          const contactMatches = matchingStudentContacts(data, user);
+          const isReviewingApproval = reviewingParentId === user.id;
+          const parentMembership = user.role_memberships?.find(
+            (membership) => membership.role === "parent",
+          );
+          const isPendingParent = parentMembership
+            ? parentMembership.is_active === false
+            : user.role === "parent" && user.is_active === false;
+
+          return (
           <View key={user.id} style={styles.itemCard}>
             <View style={styles.itemHeader}>
               <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>{user.full_name}</Text>
               <Text style={[styles.badgeText, isRTL && styles.rtlText]}>
-                {translate(roleLabels[user.role])}
+                {(user.roles ?? [user.role])
+                  .map((role) => translate(roleLabels[role]))
+                  .join(" / ")}
               </Text>
             </View>
             <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
@@ -272,14 +403,68 @@ function UserGroup({
             <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
               {translate("Account")}: {translate(user.is_active === false ? "Inactive" : "Active")}
             </Text>
-            {user.role === "parent" && user.is_active === false && onApproveParent ? (
+            {isPendingParent &&
+            onApproveParent &&
+            onApprovalReviewChange &&
+            !isReviewingApproval ? (
               <PrimaryButton
                 disabled={approvingParentId !== null}
-                label={
-                  approvingParentId === user.id ? "Approving..." : "Approve parent account"
-                }
-                onPress={() => onApproveParent(user.id)}
+                label="Review parent approval"
+                onPress={() => onApprovalReviewChange(user.id)}
               />
+            ) : null}
+            {isReviewingApproval &&
+            onApproveParent &&
+            onApprovalReviewChange &&
+            onStudentAssociationToggle ? (
+              <View style={styles.contactDraft}>
+                <Text style={[styles.fieldLabel, isRTL && styles.rtlText]}>
+                  {translate("Matching student contacts")}
+                </Text>
+                <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                  {translate("Choose which contact-only records should become this parent account.")}
+                </Text>
+                {contactMatches.length === 0 ? (
+                  <Text style={[styles.emptyText, isRTL && styles.rtlText]}>
+                    {translate("No students have this contact-only phone number.")}
+                  </Text>
+                ) : (
+                  contactMatches.map((match) => {
+                    const isSelected = selectedStudentIds?.includes(match.studentId) === true;
+                    return (
+                      <View key={match.studentId} style={styles.detailListItem}>
+                        <Text style={[styles.itemTitle, isRTL && styles.rtlText]}>
+                          {match.studentLabel}
+                        </Text>
+                        <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                          {translate("Class")}: {match.classLabel}
+                        </Text>
+                        <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                          {translate("Contact")}: {match.contactName}
+                        </Text>
+                        <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                          {translate("Relationship")}: {translate(parentRelationshipLabels[match.relationship])}
+                        </Text>
+                        <SmallButton
+                          label={isSelected ? "Do not associate" : "Associate"}
+                          onPress={() => onStudentAssociationToggle(match.studentId)}
+                        />
+                      </View>
+                    );
+                  })
+                )}
+                <View style={styles.recordActions}>
+                  <PrimaryButton
+                    disabled={approvingParentId !== null}
+                    label={approvingParentId === user.id ? "Approving..." : "Approve and save"}
+                    onPress={() => onApproveParent(user.id, selectedStudentIds ?? [])}
+                  />
+                  <SmallButton
+                    label="Cancel"
+                    onPress={() => onApprovalReviewChange(null)}
+                  />
+                </View>
+              </View>
             ) : null}
             {editingUserId === user.id ? (
               <ManagedUserEditForm
@@ -307,7 +492,8 @@ function UserGroup({
               </View>
             ) : null}
           </View>
-        ))}
+          );
+        })}
       </View>
     </View>
   );
@@ -415,7 +601,7 @@ function UserForm({
     setIsSubmitting(true);
 
     try {
-      await createUserFromMobile({
+      const result = await createUserFromMobile({
         fullName: fullName.trim(),
         password,
         phoneNumber: normalizeAlgerianPhone(phoneNumber),
@@ -424,7 +610,7 @@ function UserForm({
       setFullName("");
       setPhoneNumber("");
       setPassword("");
-      setNotice("User created successfully.");
+      setNotice(result.message ?? "User created successfully.");
       onRefresh();
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Could not create user.");

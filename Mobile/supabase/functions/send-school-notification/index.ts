@@ -139,13 +139,15 @@ Deno.serve(async (request) => {
     }
 
     const addActiveRoles = async (roles: UserRole[]) => {
-      const { data: profiles } = await adminClient
-        .from("profiles")
-        .select("id")
+      const { data: memberships } = await adminClient
+        .from("profile_roles")
+        .select("profile_id")
         .in("role", roles)
-        .or("is_active.eq.true,is_active.is.null");
+        .eq("is_active", true);
 
-      profiles?.forEach((profile) => recipientIds.add(profile.id));
+      memberships?.forEach((membership) =>
+        recipientIds.add(membership.profile_id),
+      );
     };
 
     await addActiveRoles(["director", "admin"]);
@@ -175,12 +177,14 @@ Deno.serve(async (request) => {
 
         if (parentIds.length > 0) {
           const { data: activeParents } = await adminClient
-            .from("profiles")
-            .select("id")
-            .in("id", parentIds)
+            .from("profile_roles")
+            .select("profile_id")
+            .in("profile_id", parentIds)
             .eq("role", "parent")
-            .or("is_active.eq.true,is_active.is.null");
-          activeParents?.forEach((parent) => recipientIds.add(parent.id));
+            .eq("is_active", true);
+          activeParents?.forEach((parent) =>
+            recipientIds.add(parent.profile_id),
+          );
         }
       }
 
@@ -192,11 +196,11 @@ Deno.serve(async (request) => {
 
       if (classRow?.teacher_id) {
         const { data: activeTeacher } = await adminClient
-          .from("profiles")
-          .select("id")
-          .eq("id", classRow.teacher_id)
+          .from("profile_roles")
+          .select("profile_id")
+          .eq("profile_id", classRow.teacher_id)
           .eq("role", "teacher")
-          .or("is_active.eq.true,is_active.is.null")
+          .eq("is_active", true)
           .maybeSingle();
 
         if (activeTeacher) {
@@ -254,12 +258,14 @@ Deno.serve(async (request) => {
 
     if (parentIds.length > 0) {
       const { data: activeParents } = await adminClient
-        .from("profiles")
-        .select("id")
-        .in("id", parentIds)
+        .from("profile_roles")
+        .select("profile_id")
+        .in("profile_id", parentIds)
         .eq("role", "parent")
-        .or("is_active.eq.true,is_active.is.null");
-      activeParents?.forEach((parent) => recipientIds.add(parent.id));
+        .eq("is_active", true);
+      activeParents?.forEach((parent) =>
+        recipientIds.add(parent.profile_id),
+      );
     }
 
     const { data: student } = await adminClient

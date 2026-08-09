@@ -22,6 +22,7 @@ type UpdateUserInput = {
 type ApiResponse = {
   code?: string;
   error?: string;
+  id?: string;
   message?: string;
 };
 
@@ -67,10 +68,12 @@ async function requestUserManagement(
         `Could not manage this user (HTTP ${response.status}).`,
     );
   }
+
+  return payload;
 }
 
 export async function createUserFromMobile(input: CreateUserInput) {
-  await requestUserManagement("POST", input);
+  return requestUserManagement("POST", input);
 }
 
 export async function deleteUserFromMobile(userId: string) {

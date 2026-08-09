@@ -24,8 +24,8 @@ import type {
   StudentGender,
 } from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
-import { normalizeParentIdentifier } from "../utils/phone";
-import { titleCase } from "../utils/school";
+import { normalizeAlgerianPhone } from "../utils/phone";
+import { hasProfileRole, titleCase } from "../utils/school";
 import {
   CalendarField,
   ChoiceRow,
@@ -42,7 +42,6 @@ type ManagerPrimaryContactMode = "none" | "parent_account" | "contact_only";
 type ContactDraft = {
   id: string;
   fullName: string;
-  email: string;
   phone: string;
   relationship: ParentRelationship;
 };
@@ -81,13 +80,11 @@ function createContactDraft(
   relationship: ParentRelationship = "other",
 ): ContactDraft {
   nextContactDraftId += 1;
-  const isEmail = identifier.includes("@");
 
   return {
     id: `contact-${Date.now()}-${nextContactDraftId}`,
     fullName: "",
-    email: isEmail ? identifier.trim().toLowerCase() : "",
-    phone: isEmail ? "" : identifier.trim(),
+    phone: identifier.trim(),
     relationship,
   };
 }
@@ -102,8 +99,11 @@ function createExistingParentDraft(): ExistingParentDraft {
 }
 
 function normalizeContactIdentifier(value: string) {
-  const trimmed = value.trim().toLowerCase();
-  return trimmed.includes("@") ? trimmed : trimmed.replace(/[^0-9+]/g, "");
+  try {
+    return normalizeAlgerianPhone(value);
+  } catch {
+    return value.trim().replace(/[^0-9+]/g, "");
+  }
 }
 
 function ReviewRow({ label, value }: { label: string; value: string }) {
@@ -184,8 +184,9 @@ export function StudentRegistrationForm({
     () =>
       data.profiles.filter(
         (person) =>
-          person.role === "parent" &&
-          person.is_active !== false &&
+          hasProfileRole(person, "parent") &&
+          (person.role_memberships?.find((membership) => membership.role === "parent")
+            ?.is_active ?? person.is_active !== false) &&
           isUuid(person.id),
       ),
     [data.profiles],
@@ -212,7 +213,7 @@ export function StudentRegistrationForm({
     (managerPrimaryMode === "parent_account" && isUuid(parentId)) ||
     (managerPrimaryMode === "contact_only" &&
       primaryContactDraft.fullName.trim().length > 1 &&
-      Boolean(primaryContactDraft.email.trim() || primaryContactDraft.phone.trim()));
+      Boolean(primaryContactDraft.phone.trim()));
   const isDirty = Boolean(
     firstName ||
       lastName ||
@@ -285,12 +286,10 @@ export function StudentRegistrationForm({
     const identifier = missingParentSuggestion.identifier;
     const normalizedIdentifier = normalizeContactIdentifier(identifier);
     setContactDrafts((current) => {
-      const alreadyAdded = current.some((contact) =>
-        [contact.email, contact.phone].some(
-          (value) =>
-            Boolean(value.trim()) &&
-            normalizeContactIdentifier(value) === normalizedIdentifier,
-        ),
+      const alreadyAdded = current.some(
+        (contact) =>
+          Boolean(contact.phone.trim()) &&
+          normalizeContactIdentifier(contact.phone) === normalizedIdentifier,
       );
       return alreadyAdded
         ? current
@@ -308,7 +307,7 @@ export function StudentRegistrationForm({
       current.filter((draft) => draft.id !== missingParentSuggestion.draftId),
     );
     setMissingParentSuggestion(null);
-    setNotice("The email or phone was added as a contact-only person.");
+    setNotice("The phone number was added as a contact-only person.");
   };
 
   const goNext = () => {
@@ -345,13 +344,13 @@ export function StudentRegistrationForm({
         if (!identifier) {
           setStep(2);
           requestAnimationFrame(onScrollToTop);
-          setNotice("Enter an email or full phone number for every parent account.");
+          setNotice("Enter a phone number for every parent account.");
           setIsSubmitting(false);
           return;
         }
-        let lookupIdentifier: string;
+        let normalizedPhone: string;
         try {
-          lookupIdentifier = normalizeParentIdentifier(identifier);
+          normalizedPhone = normalizeAlgerianPhone(identifier);
         } catch (error) {
           setStep(2);
           requestAnimationFrame(onScrollToTop);
@@ -360,8 +359,8 @@ export function StudentRegistrationForm({
           return;
         }
         const { data: parentExists, error: lookupError } = await supabase.rpc(
-          "active_parent_exists_by_identifier",
-          { target_identifier: lookupIdentifier },
+          "active_parent_exists_by_phone",
+          { target_phone_number: normalizedPhone },
         );
         if (lookupError) {
           setNotice(lookupError.message);
@@ -373,12 +372,35 @@ export function StudentRegistrationForm({
           setStep(2);
           requestAnimationFrame(onScrollToTop);
           setNotice(
-            "No active parent account matched that email or phone. The student was not submitted. You can add this person as a contact-only record.",
+            "No active parent account matched that phone number. The student was not submitted. You can add this person as a contact-only record.",
           );
           setIsSubmitting(false);
           return;
         }
       }
+    }
+
+    const standaloneContactDrafts = [
+      ...(!isParentRegistration && managerPrimaryMode === "contact_only"
+        ? [{ ...primaryContactDraft, isPrimary: true }]
+        : []),
+      ...contactDrafts.map((contact) => ({ ...contact, isPrimary: false })),
+    ].filter((contact) => contact.phone.trim());
+    const normalizedContactPhones = new Map<string, string>();
+
+    try {
+      standaloneContactDrafts.forEach((contact) => {
+        normalizedContactPhones.set(
+          contact.id,
+          normalizeAlgerianPhone(contact.phone),
+        );
+      });
+    } catch (error) {
+      setStep(2);
+      requestAnimationFrame(onScrollToTop);
+      setNotice(error instanceof Error ? error.message : "Invalid phone number.");
+      setIsSubmitting(false);
+      return;
     }
 
     const primaryParentId = isParentRegistration
@@ -447,9 +469,9 @@ export function StudentRegistrationForm({
     if (isParentRegistration) {
       for (const draft of existingParentDrafts) {
         const { data: wasLinked, error } = await supabase.rpc(
-          "link_secondary_parent_by_identifier",
+          "link_secondary_parent_by_phone",
           {
-            target_identifier: normalizeParentIdentifier(draft.identifier),
+            target_phone_number: normalizeAlgerianPhone(draft.identifier),
             target_relationship: draft.relationship,
             target_student_id: createdStudent.id,
           },
@@ -463,18 +485,10 @@ export function StudentRegistrationForm({
       }
     }
 
-    const contactRows = [
-      ...(!isParentRegistration && managerPrimaryMode === "contact_only"
-        ? [{ ...primaryContactDraft, isPrimary: true }]
-        : []),
-      ...contactDrafts.map((contact) => ({ ...contact, isPrimary: false })),
-    ]
-      .filter((contact) => contact.email.trim() || contact.phone.trim())
-      .map((contact) => ({
+    const contactRows = standaloneContactDrafts.map((contact) => ({
         student_id: createdStudent.id,
         full_name: contact.fullName.trim() || null,
-        email: contact.email.trim().toLowerCase() || null,
-        phone_number: contact.phone.trim() || null,
+        phone_number: normalizedContactPhones.get(contact.id),
         relationship: contact.relationship,
         is_primary: contact.isPrimary,
         created_by: profile.id,
@@ -562,17 +576,6 @@ export function StudentRegistrationForm({
             : updateContactDraft(contact.id, "fullName", value)
         }
         value={contact.fullName}
-      />
-      <Field
-        autoCapitalize="none"
-        keyboardType="email-address"
-        label="Contact email"
-        onChangeText={(value) =>
-          primary
-            ? setPrimaryContactDraft((current) => ({ ...current, email: value }))
-            : updateContactDraft(contact.id, "email", value)
-        }
-        value={contact.email}
       />
       <Field
         keyboardType="phone-pad"
@@ -807,8 +810,8 @@ export function StudentRegistrationForm({
                     </Pressable>
                   </View>
                   <Field
-                    autoCapitalize="none"
-                    label="Existing parent email or full phone number"
+                    keyboardType="phone-pad"
+                    label="Existing parent phone number"
                     onChangeText={(value) => {
                       setExistingParentDrafts((current) =>
                         current.map((item) =>
@@ -900,7 +903,7 @@ export function StudentRegistrationForm({
 
           {missingParentSuggestion ? (
             <View style={styles.contactSuggestion}>
-              <InlineNotice message="No active parent account matched that email or phone. Add this person as contact only." />
+              <InlineNotice message="No active parent account matched that phone number. Add this person as contact only." />
               <Text style={[styles.contactIdentifier, isRTL && styles.rtlText]}>
                 {missingParentSuggestion.identifier}
               </Text>
@@ -1077,10 +1080,8 @@ export function StudentRegistrationForm({
             ) : null}
             {!isParentRegistration && managerPrimaryMode === "contact_only" ? (
               <ReviewRow
-                label="Phone or email"
-                value={[primaryContactDraft.phone, primaryContactDraft.email]
-                  .filter(Boolean)
-                  .join(" - ")}
+                label="Phone"
+                value={primaryContactDraft.phone}
               />
             ) : null}
             {secondaryParentIds.map((secondaryParentId, index) => (
@@ -1121,7 +1122,6 @@ export function StudentRegistrationForm({
                 value={[
                   contact.fullName,
                   contact.phone,
-                  contact.email,
                   translate(parentRelationshipLabels[contact.relationship]),
                 ]
                   .filter(Boolean)

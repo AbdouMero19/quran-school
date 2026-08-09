@@ -20,6 +20,7 @@ import type { AppData, ClassRow, Profile } from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
 import {
   canManageSchool,
+  hasProfileRole,
   isParentOfStudent,
   matchesSearch,
   profileName,
@@ -233,7 +234,7 @@ function ClassForm({
   setNotice: (message: string) => void;
 }) {
   const teachers = data.profiles.filter(
-    (person) => person.role === "teacher" && isUuid(person.id),
+    (person) => hasProfileRole(person, "teacher") && isUuid(person.id),
   );
   const teacherChoices = teachers.map((teacher) => ({
     label: teacher.full_name,

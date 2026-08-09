@@ -106,6 +106,58 @@ Deno.serve(async (request) => {
         return json({ error: "The supplied user information is invalid." }, 400);
       }
 
+      const { data: existingProfile, error: existingProfileError } =
+        await adminClient
+          .from("profiles")
+          .select("id, full_name")
+          .eq("phone_number", phone)
+          .maybeSingle();
+
+      if (existingProfileError) {
+        return json({ error: existingProfileError.message }, 400);
+      }
+
+      if (existingProfile) {
+        const { data: existingRole, error: existingRoleError } = await adminClient
+          .from("profile_roles")
+          .select("profile_id")
+          .eq("profile_id", existingProfile.id)
+          .eq("role", role)
+          .maybeSingle();
+
+        if (existingRoleError) {
+          return json({ error: existingRoleError.message }, 400);
+        }
+
+        if (existingRole) {
+          return json(
+            { error: "This phone number already has the selected role." },
+            409,
+          );
+        }
+
+        const { error: addRoleError } = await adminClient
+          .from("profile_roles")
+          .insert({
+            is_active: true,
+            profile_id: existingProfile.id,
+            role,
+          });
+
+        if (addRoleError) {
+          return json({ error: addRoleError.message }, 400);
+        }
+
+        return json(
+          {
+            id: existingProfile.id,
+            message: `The ${role} role was added to ${existingProfile.full_name}. The existing password is unchanged.`,
+            roleAdded: true,
+          },
+          200,
+        );
+      }
+
       const { data: authData, error: createError } =
         await adminClient.auth.admin.createUser({
           phone,
@@ -131,7 +183,19 @@ Deno.serve(async (request) => {
         return json({ error: profileError.message }, 400);
       }
 
-      return json({ id: authData.user.id }, 201);
+
+      const { error: roleError } = await adminClient.from("profile_roles").upsert({
+        is_active: true,
+        profile_id: authData.user.id,
+        role,
+      });
+
+      if (roleError) {
+        await adminClient.auth.admin.deleteUser(authData.user.id);
+        return json({ error: roleError.message }, 400);
+      }
+
+      return json({ id: authData.user.id, message: "User created successfully." }, 201);
     }
 
     if (request.method === "PATCH") {

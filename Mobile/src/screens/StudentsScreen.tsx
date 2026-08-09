@@ -35,10 +35,11 @@ import type {
   StudentGender,
 } from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
-import { normalizeParentIdentifier } from "../utils/phone";
+import { normalizeAlgerianPhone } from "../utils/phone";
 import {
   canManageSchool,
   className,
+  hasProfileRole,
   isParentOfStudent,
   matchesSearch,
   studentName,
@@ -61,7 +62,6 @@ type ScreenProps = {
 type ContactDraft = {
   id: string;
   fullName: string;
-  email: string;
   phone: string;
   relationship: ParentRelationship;
 };
@@ -82,21 +82,17 @@ function createContactDraft(
   relationship: ParentRelationship = "other",
 ): ContactDraft {
   nextContactDraftId += 1;
-  const isEmail = identifier.includes("@");
 
   return {
     id: `contact-${Date.now()}-${nextContactDraftId}`,
     fullName: "",
-    email: isEmail ? identifier.trim().toLowerCase() : "",
-    phone: isEmail ? "" : identifier.trim(),
+    phone: identifier.trim(),
     relationship,
   };
 }
 
 function normalizeContactIdentifier(value: string) {
-  const trimmed = value.trim().toLowerCase();
-
-  return trimmed.includes("@") ? trimmed : trimmed.replace(/[^0-9+]/g, "");
+  return value.trim().replace(/[^0-9+]/g, "");
 }
 
 export function StudentsScreen({
@@ -376,8 +372,9 @@ function StudentForm({
   const isParentRegistration = profile.role === "parent";
   const parents = data.profiles.filter(
     (person) =>
-      person.role === "parent" &&
-      person.is_active !== false &&
+      hasProfileRole(person, "parent") &&
+      (person.role_memberships?.find((membership) => membership.role === "parent")
+        ?.is_active ?? person.is_active !== false) &&
       isUuid(person.id),
   );
   const classChoices = data.classes
@@ -489,12 +486,10 @@ function StudentForm({
     const identifier = missingParentSuggestion.identifier;
     const normalizedIdentifier = normalizeContactIdentifier(identifier);
     setContactDrafts((current) => {
-      const alreadyAdded = current.some((contact) =>
-        [contact.email, contact.phone].some(
-          (value) =>
-            Boolean(value.trim()) &&
-            normalizeContactIdentifier(value) === normalizedIdentifier,
-        ),
+      const alreadyAdded = current.some(
+        (contact) =>
+          Boolean(contact.phone.trim()) &&
+          normalizeContactIdentifier(contact.phone) === normalizedIdentifier,
       );
 
       return alreadyAdded
@@ -508,7 +503,7 @@ function StudentForm({
     setShowExistingParentForm(false);
     setMissingParentSuggestion(null);
     setNotice(
-      "The email or phone was added to the contact-only list. Review it, then submit the student registration again.",
+      "The phone number was added to the contact-only list. Review it, then submit the student registration again.",
     );
   };
 
@@ -526,15 +521,15 @@ function StudentForm({
       const identifier = existingParentIdentifier.trim();
       let lookupIdentifier: string;
       try {
-        lookupIdentifier = normalizeParentIdentifier(identifier);
+        lookupIdentifier = normalizeAlgerianPhone(identifier);
       } catch (error) {
         setNotice(error instanceof Error ? error.message : "Invalid phone number.");
         setIsSubmitting(false);
         return;
       }
       const { data: parentExists, error: lookupError } = await supabase.rpc(
-        "active_parent_exists_by_identifier",
-        { target_identifier: lookupIdentifier },
+        "active_parent_exists_by_phone",
+        { target_phone_number: lookupIdentifier },
       );
 
       if (lookupError) {
@@ -546,7 +541,7 @@ function StudentForm({
       if (!parentExists) {
         setMissingParentSuggestion({ identifier });
         setNotice(
-          "No active parent account matched that email or phone. The student was not submitted. You can add that person as a contact-only record below.",
+          "No active parent account matched that phone number. The student was not submitted. You can add that person as a contact-only record below.",
         );
         setIsSubmitting(false);
         return;
@@ -599,9 +594,9 @@ function StudentForm({
     if (isParentRegistration && existingParentIdentifier.trim()) {
       const identifier = existingParentIdentifier.trim();
       const { data: wasLinked, error: identifierError } = await supabase.rpc(
-        "link_secondary_parent_by_identifier",
+        "link_secondary_parent_by_phone",
         {
-          target_identifier: normalizeParentIdentifier(identifier),
+          target_phone_number: normalizeAlgerianPhone(identifier),
           target_relationship: existingParentRelationship,
           target_student_id: createdStudent.id,
         },
@@ -617,11 +612,10 @@ function StudentForm({
     }
 
     const contactRows = contactDrafts
-      .filter((contact) => contact.email.trim() || contact.phone.trim())
+      .filter((contact) => contact.phone.trim())
       .map((contact) => ({
         student_id: createdStudent.id,
         full_name: contact.fullName.trim() || null,
-        email: contact.email.trim().toLowerCase() || null,
         phone_number: contact.phone.trim() || null,
         relationship: contact.relationship,
         created_by: profile.id,
@@ -712,8 +706,8 @@ function StudentForm({
               </Pressable>
             </View>
             <Field
-              autoCapitalize="none"
-              label="Existing parent email or full phone number"
+              keyboardType="phone-pad"
+              label="Existing parent phone number"
               onChangeText={(value) => {
                 setExistingParentIdentifier(value);
                 setMissingParentSuggestion(null);
@@ -828,7 +822,7 @@ function StudentForm({
 
       {missingParentSuggestion ? (
         <View style={styles.contactSuggestion}>
-          <InlineNotice message="No active parent account matched that email or phone. The student was not submitted. You can add this person as a contact-only record." />
+          <InlineNotice message="No active parent account matched that phone number. The student was not submitted. You can add this person as a contact-only record." />
           <Text style={[styles.contactIdentifier, isRTL && styles.rtlText]}>
             {missingParentSuggestion.identifier}
           </Text>
@@ -870,13 +864,6 @@ function StudentForm({
             label="Contact full name"
             onChangeText={(value) => updateContactDraft(contact.id, "fullName", value)}
             value={contact.fullName}
-          />
-          <Field
-            autoCapitalize="none"
-            keyboardType="email-address"
-            label="Contact email"
-            onChangeText={(value) => updateContactDraft(contact.id, "email", value)}
-            value={contact.email}
           />
           <Field
             keyboardType="phone-pad"

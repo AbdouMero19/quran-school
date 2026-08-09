@@ -118,11 +118,11 @@ begin
     ('20000000-0000-0000-0000-000000000014', parent_rachid_id, 'father', false);
 
   insert into public.student_contacts (
-    student_id, full_name, email, phone_number, relationship, is_primary, created_by
+    student_id, full_name, phone_number, relationship, is_primary, created_by
   ) values
-    ('20000000-0000-0000-0000-000000000001', 'عائشة حداد', 'aicha.haddad@example.com', '0661000001', 'other', false, parent_karim_id),
-    ('20000000-0000-0000-0000-000000000004', 'فريد سعيدي', null, '0661000002', 'other', false, parent_amel_id),
-    ('20000000-0000-0000-0000-000000000012', 'خالد تواتي', 'khaled.touati@example.com', '0661000003', 'other', false, parent_soraya_id);
+    ('20000000-0000-0000-0000-000000000001', 'عائشة حداد', '+213661000001', 'other', false, parent_karim_id),
+    ('20000000-0000-0000-0000-000000000004', 'فريد سعيدي', '+213661000002', 'other', false, parent_amel_id),
+    ('20000000-0000-0000-0000-000000000012', 'خالد تواتي', '+213661000003', 'other', false, parent_soraya_id);
 
   insert into public.student_medical_information (
     student_id, no_medical_information, updated_by

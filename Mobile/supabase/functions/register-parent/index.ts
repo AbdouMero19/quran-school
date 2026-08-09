@@ -30,9 +30,10 @@ Deno.serve(async (request) => {
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
-  if (!supabaseUrl || !serviceRoleKey) {
+  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     return json({ error: "Parent registration is not configured." }, 500);
   }
 
@@ -53,6 +54,69 @@ Deno.serve(async (request) => {
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+    const { data: existingProfile, error: existingProfileError } =
+      await adminClient
+        .from("profiles")
+        .select("id")
+        .eq("phone_number", phone)
+        .maybeSingle();
+
+    if (existingProfileError) {
+      return json({ error: existingProfileError.message }, 400);
+    }
+
+    if (existingProfile) {
+      const { data: existingParentRole, error: existingRoleError } =
+        await adminClient
+          .from("profile_roles")
+          .select("is_active")
+          .eq("profile_id", existingProfile.id)
+          .eq("role", "parent")
+          .maybeSingle();
+
+      if (existingRoleError) {
+        return json({ error: existingRoleError.message }, 400);
+      }
+
+      if (existingParentRole) {
+        return json(
+          {
+            error: existingParentRole.is_active
+              ? "This phone number already has a parent role."
+              : "The parent role for this phone number is already awaiting approval.",
+          },
+          409,
+        );
+      }
+
+      const passwordClient = createClient(supabaseUrl, anonKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { error: passwordError } = await passwordClient.auth.signInWithPassword({
+        password,
+        phone,
+      });
+
+      if (passwordError) {
+        return json(
+          { error: "This phone number already has an account. Enter its existing password." },
+          401,
+        );
+      }
+
+      const { error: roleError } = await adminClient.from("profile_roles").insert({
+        is_active: false,
+        profile_id: existingProfile.id,
+        role: "parent",
+      });
+
+      if (roleError) {
+        return json({ error: roleError.message }, 400);
+      }
+
+      return json({ id: existingProfile.id, roleAdded: true }, 201);
+    }
+
     const { data: authData, error: createError } =
       await adminClient.auth.admin.createUser({
         phone,
@@ -80,6 +144,17 @@ Deno.serve(async (request) => {
     if (profileError) {
       await adminClient.auth.admin.deleteUser(authData.user.id);
       return json({ error: profileError.message }, 400);
+    }
+
+    const { error: roleError } = await adminClient.from("profile_roles").upsert({
+      is_active: false,
+      profile_id: authData.user.id,
+      role: "parent",
+    });
+
+    if (roleError) {
+      await adminClient.auth.admin.deleteUser(authData.user.id);
+      return json({ error: roleError.message }, 400);
     }
 
     return json({ id: authData.user.id }, 201);
