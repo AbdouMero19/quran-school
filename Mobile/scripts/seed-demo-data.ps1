@@ -10,6 +10,7 @@ if (-not $ConfirmReset) {
 
 $projectRef = "vqezljfhqlxekyzfqtyo"
 $baseUrl = "https://$projectRef.supabase.co"
+# Supabase Auth has a hard minimum of six password characters.
 $demoPassword = "123456"
 
 function Arabic([string]$escaped) {
@@ -20,7 +21,7 @@ $accounts = @(
   @{ Key = "director_primary"; Name = Arabic "\u0639\u0628\u062f \u0627\u0644\u0648\u0647\u0627\u0628 \u0645\u0631\u064a\u062c\u0629"; Phone = "+213555406574"; Role = "director"; Active = $true },
   @{ Key = "director_secondary"; Name = Arabic "\u0645\u062f\u064a\u0631 \u0627\u0644\u0645\u062f\u0631\u0633\u0629"; Phone = "+213555555555"; Role = "director"; Active = $true },
   @{ Key = "admin"; Name = Arabic "\u0623\u0645\u064a\u0646\u0629 \u0628\u0646 \u0639\u0644\u064a"; Phone = "+213551000001"; Role = "admin"; Active = $true },
-  @{ Key = "teacher_youcef"; Name = Arabic "\u064a\u0648\u0633\u0641 \u0631\u062d\u0645\u0627\u0646\u064a"; Phone = "+213552000001"; Role = "teacher"; Active = $true },
+  @{ Key = "teacher_youcef"; Name = Arabic "\u064a\u0648\u0633\u0641 \u0631\u062d\u0645\u0627\u0646\u064a"; Phone = "+213552000001"; Role = "teacher"; Roles = @("teacher", "parent"); Active = $true },
   @{ Key = "teacher_fatima"; Name = Arabic "\u0641\u0627\u0637\u0645\u0629 \u0627\u0644\u0632\u0647\u0631\u0627\u0621 \u0642\u0627\u0633\u064a"; Phone = "+213552000002"; Role = "teacher"; Active = $true },
   @{ Key = "teacher_mohamed"; Name = Arabic "\u0645\u062d\u0645\u062f \u0623\u0645\u064a\u0646 \u0628\u0646 \u0633\u0639\u064a\u062f"; Phone = "+213552000003"; Role = "teacher"; Active = $true },
   @{ Key = "parent_karim"; Name = Arabic "\u0643\u0631\u064a\u0645 \u062d\u062f\u0627\u062f"; Phone = "+213553000001"; Role = "parent"; Active = $true },
@@ -33,7 +34,8 @@ $accounts = @(
   @{ Key = "parent_salima"; Name = Arabic "\u0633\u0644\u064a\u0645\u0629 \u0628\u0648\u0632\u064a\u062f"; Phone = "+213553000008"; Role = "parent"; Active = $true },
   @{ Key = "parent_hakim"; Name = Arabic "\u062d\u0643\u064a\u0645 \u0645\u0646\u0635\u0648\u0631\u064a"; Phone = "+213553000009"; Role = "parent"; Active = $true },
   @{ Key = "parent_yasmine"; Name = Arabic "\u064a\u0627\u0633\u0645\u064a\u0646 \u0645\u0646\u0635\u0648\u0631\u064a"; Phone = "+213553000010"; Role = "parent"; Active = $true },
-  @{ Key = "parent_soraya"; Name = Arabic "\u062b\u0631\u064a\u0627 \u062a\u0648\u0627\u062a\u064a"; Phone = "+213553000011"; Role = "parent"; Active = $false }
+  @{ Key = "parent_soraya"; Name = Arabic "\u062b\u0631\u064a\u0627 \u062a\u0648\u0627\u062a\u064a"; Phone = "+213553000011"; Role = "parent"; Active = $false },
+  @{ Key = "student_anas"; Name = Arabic "\u0623\u0646\u0633 \u062d\u062f\u0627\u062f"; Phone = "+213554000001"; Role = "student"; Active = $true }
 )
 
 function PhoneDigits([string]$value) {
@@ -63,7 +65,15 @@ function Invoke-AdminApi {
     $parameters.ContentType = "application/json"
   }
 
-  return Invoke-RestMethod @parameters
+  try {
+    return Invoke-RestMethod @parameters
+  } catch {
+    $details = $_.ErrorDetails.Message
+    if (-not $details) {
+      $details = $_.Exception.Message
+    }
+    throw "Supabase Auth request $Method $Path failed: $details"
+  }
 }
 
 Write-Host "Loading Supabase project credentials..."
@@ -125,6 +135,7 @@ $profileRows = @()
 
 Write-Host "Creating and updating demo login accounts..."
 foreach ($account in $accounts) {
+  $accountRoles = if ($account.Roles) { @($account.Roles) } else { @($account.Role) }
   $existingUser = $existingUsers | Where-Object {
     (PhoneDigits $_.phone) -eq (PhoneDigits $account.Phone)
   } | Select-Object -First 1
@@ -136,6 +147,7 @@ foreach ($account in $accounts) {
       full_name = $account.Name
       phone_number = $account.Phone
       role = $account.Role
+      roles = $accountRoles
     }
   }
 
@@ -172,6 +184,27 @@ Invoke-RestMethod `
     ($profileRows | ConvertTo-Json -Depth 5)
   )) | Out-Null
 
+Write-Host "Resetting demo role memberships..."
+$seedProfileIds = $accounts | ForEach-Object { "'$($userIds[$_.Key])'::uuid" }
+$membershipRows = foreach ($account in $accounts) {
+  $accountRoles = if ($account.Roles) { @($account.Roles) } else { @($account.Role) }
+  foreach ($role in $accountRoles) {
+    $membershipActive = if ($account.Active) { "true" } else { "false" }
+    "('$($userIds[$account.Key])'::uuid, '$role'::public.user_role, $membershipActive)"
+  }
+}
+$roleSql = @"
+delete from public.profile_roles
+where profile_id in ($($seedProfileIds -join ', '));
+insert into public.profile_roles (profile_id, role, is_active)
+values $($membershipRows -join ', ');
+"@
+$roleSql = $roleSql -replace "\s+", " "
+npx supabase db query --linked "$roleSql" | Out-Null
+if ($LASTEXITCODE -ne 0) {
+  throw "Could not reset the demo role memberships."
+}
+
 Write-Host "Installing and executing the relational demo seed..."
 npx supabase db query --linked --file supabase\seed-demo-data.sql | Out-Null
 if ($LASTEXITCODE -ne 0) {
@@ -183,7 +216,7 @@ $parameterOrder = @(
   "teacher_youcef", "teacher_fatima", "teacher_mohamed",
   "parent_karim", "parent_nadia", "parent_samir", "parent_leila",
   "parent_mourad", "parent_amel", "parent_rachid", "parent_salima",
-  "parent_hakim", "parent_yasmine", "parent_soraya"
+  "parent_hakim", "parent_yasmine", "parent_soraya", "student_anas"
 )
 $arguments = $parameterOrder |
   ForEach-Object { "'$($userIds[$_])'::uuid" }
@@ -213,7 +246,9 @@ Write-Host ""
 Write-Host "Demo seed completed. All demo passwords are $demoPassword."
 $accounts |
   Select-Object `
-    @{ Name = "Role"; Expression = { $_.Role } },
+    @{ Name = "Roles"; Expression = {
+      if ($_.Roles) { $_.Roles -join "/" } else { $_.Role }
+    } },
     @{ Name = "Name"; Expression = { $_.Name } },
     @{ Name = "Phone"; Expression = { LocalPhone $_.Phone } },
     @{ Name = "Active"; Expression = { $_.Active } } |

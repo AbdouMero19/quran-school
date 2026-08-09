@@ -1,6 +1,11 @@
 -- Creates a complete, repeatable client-presentation dataset.
 -- Auth users and profiles are created by scripts/seed-demo-data.ps1 first.
 
+drop function if exists public.seed_demo_school_data(
+  uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid,
+  uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid
+);
+
 create or replace function public.seed_demo_school_data(
   director_primary_id uuid,
   director_secondary_id uuid,
@@ -18,7 +23,8 @@ create or replace function public.seed_demo_school_data(
   parent_salima_id uuid,
   parent_hakim_id uuid,
   parent_yasmine_id uuid,
-  parent_soraya_id uuid
+  parent_soraya_id uuid,
+  student_anas_id uuid
 )
 returns jsonb
 language plpgsql
@@ -45,6 +51,17 @@ begin
     public.students,
     public.classes
   restart identity cascade;
+
+  delete from public.grading_types;
+  insert into public.grading_types (
+    id, name_en, name_ar, is_active, display_order, created_by
+  ) values
+    ('participation', 'Participation', 'المشاركة', true, 10, director_primary_id),
+    ('attendance', 'Attendance', 'الحضور', true, 20, director_primary_id),
+    ('memorization', 'Memorization', 'الحفظ', true, 30, director_primary_id),
+    ('discipline', 'Discipline', 'الانضباط', true, 40, director_primary_id),
+    ('exam', 'Exam', 'الاختبار', true, 50, director_primary_id),
+    ('tajweed', 'Tajweed mastery', 'إتقان التجويد', true, 60, director_primary_id);
 
   insert into public.classes (
     id, name, description, teacher_id, capacity, current_students, is_active
@@ -86,6 +103,10 @@ begin
     ('20000000-0000-0000-0000-000000000013', 'عثمان', 'بن علي', '2008-03-08', 'male', 'high_school', 'not_orphaned', 'divorced', 'حيدرة، الجزائر', parent_samir_id, advanced_class, current_date - 1500, 'graduated', 'أتم برنامج التلاوة المتقدمة.'),
     ('20000000-0000-0000-0000-000000000014', 'هبة', 'بوزيد', '2013-01-16', 'female', 'secondary', 'not_orphaned', 'together', 'باب الزوار، الجزائر', parent_salima_id, intermediate_class, current_date - 600, 'inactive', 'توقفت مؤقتا عن الحضور.');
 
+  update public.students
+  set profile_id = student_anas_id
+  where id = '20000000-0000-0000-0000-000000000009';
+
   insert into public.student_parents (
     student_id, parent_id, relationship, is_primary
   ) values
@@ -115,14 +136,16 @@ begin
     ('20000000-0000-0000-0000-000000000013', parent_samir_id, 'father', true),
     ('20000000-0000-0000-0000-000000000013', parent_leila_id, 'mother', false),
     ('20000000-0000-0000-0000-000000000014', parent_salima_id, 'mother', true),
-    ('20000000-0000-0000-0000-000000000014', parent_rachid_id, 'father', false);
+    ('20000000-0000-0000-0000-000000000014', parent_rachid_id, 'father', false),
+    ('20000000-0000-0000-0000-000000000001', teacher_youcef_id, 'other', false);
 
   insert into public.student_contacts (
     student_id, full_name, phone_number, relationship, is_primary, created_by
   ) values
     ('20000000-0000-0000-0000-000000000001', 'عائشة حداد', '+213661000001', 'other', false, parent_karim_id),
     ('20000000-0000-0000-0000-000000000004', 'فريد سعيدي', '+213661000002', 'other', false, parent_amel_id),
-    ('20000000-0000-0000-0000-000000000012', 'خالد تواتي', '+213661000003', 'other', false, parent_soraya_id);
+    ('20000000-0000-0000-0000-000000000012', 'خالد تواتي', '+213661000003', 'other', false, parent_soraya_id),
+    ('20000000-0000-0000-0000-000000000010', 'ثريا تواتي', '+213553000011', 'mother', false, director_primary_id);
 
   insert into public.student_medical_information (
     student_id, no_medical_information, updated_by
@@ -176,7 +199,8 @@ begin
       ('attendance', 'Very Good', 14, 'مواظبة جيدة على الحضور.'),
       ('memorization', '18/20', 21, 'تقدم جيد في الحفظ.'),
       ('discipline', 'Excellent', 32, 'سلوك وانضباط ممتازان.'),
-      ('exam', '17/20', 48, 'نتيجة عامة ممتازة.')
+      ('exam', '17/20', 48, 'نتيجة عامة ممتازة.'),
+      ('tajweed', 'Very Good', 12, 'تطبيق جيد لأحكام التجويد مع تقدم واضح.')
   ) as grade_rows(grade_type, score, days_ago, notes);
 
   insert into public.student_absences (
@@ -210,6 +234,7 @@ begin
 
   insert into public.announcement_roles (announcement_id, role) values
     ('30000000-0000-0000-0000-000000000002', 'parent'),
+    ('30000000-0000-0000-0000-000000000002', 'student'),
     ('30000000-0000-0000-0000-000000000003', 'teacher');
 
   insert into public.announcement_reads (announcement_id, user_id, first_seen_at) values
@@ -230,10 +255,12 @@ begin
     'announcements', (select count(*) from public.announcements),
     'classes', (select count(*) from public.classes),
     'grades', (select count(*) from public.grades),
+    'gradingTypes', (select count(*) from public.grading_types),
     'parents', 11,
     'schedules', (select count(*) from public.class_schedules),
     'students', (select count(*) from public.students),
     'teachers', 3,
+    'studentAccounts', 1,
     'absences', (select count(*) from public.student_absences)
   );
 end;
@@ -241,5 +268,5 @@ $$;
 
 revoke all on function public.seed_demo_school_data(
   uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid,
-  uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid
+  uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid
 ) from public;
