@@ -10,6 +10,7 @@ type CreateUserInput = {
   password: string;
   phoneNumber: string;
   roles: UserRole[];
+  studentId?: string;
 };
 
 type UpdateUserInput = {
@@ -18,6 +19,7 @@ type UpdateUserInput = {
   password?: string;
   phoneNumber: string;
   roles?: UserRole[];
+  studentId?: string | null;
   userId: string;
 };
 

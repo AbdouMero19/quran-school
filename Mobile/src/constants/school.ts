@@ -118,7 +118,11 @@ export const gradeScorePresets = [
   "Needs Improvement",
 ] as const;
 
-export const audiences: Audience[] = ["all", "parents", "teachers", "specific_class"];
+export const audiences: Audience[] = [
+  "all",
+  "specific_roles",
+  "specific_class",
+];
 
 export const daysOfWeek: DayOfWeek[] = [
   "sunday",
@@ -135,6 +139,7 @@ export const roleLabels: Record<UserRole, string> = {
   admin: "Admin",
   teacher: "Teacher",
   parent: "Parent",
+  student: "Student",
 };
 
 export const parentRelationships: ParentRelationship[] = [

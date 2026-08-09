@@ -26,6 +26,7 @@ import {
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
 import type { AppData, ParentRelationship, Profile, UserRole } from "../types";
+import { isUuid } from "../utils/ids";
 import { normalizeAlgerianPhone, toLocalAlgerianPhone } from "../utils/phone";
 import {
   canCreateRole,
@@ -151,6 +152,12 @@ export function UsersScreen({
   const parents = pagination.pageItems.filter(
     (person) => hasProfileRole(person, "parent") && !staff.includes(person),
   );
+  const students = pagination.pageItems.filter(
+    (person) =>
+      hasProfileRole(person, "student") &&
+      !staff.includes(person) &&
+      !parents.includes(person),
+  );
   const activeFilterCount =
     Number(roleFilter !== "__all") + Number(statusFilter !== "__all");
 
@@ -206,6 +213,7 @@ export function UsersScreen({
         {showForm ? (
           <UserForm
             actor={profile}
+            data={data}
             initialRole={initialCreateRole}
             onRefresh={onRefresh}
             setNotice={setNotice}
@@ -229,7 +237,7 @@ export function UsersScreen({
           <ChoiceRow
             choices={[
               { label: "All", value: "__all" },
-              ...(["director", "admin", "teacher", "parent"] as UserRole[]).map(
+              ...(["director", "admin", "teacher", "parent", "student"] as UserRole[]).map(
                 (role) => ({ label: roleLabels[role], value: role }),
               ),
             ]}
@@ -321,6 +329,25 @@ export function UsersScreen({
                 users={parents}
               />
             ) : null}
+            {students.length > 0 ? (
+              <UserGroup
+                data={data}
+                approvingParentId={approvingParentId}
+                currentUserId={profile.id}
+                editingUserId={editingUserId}
+                onDeleteUser={handleDeleteUser}
+                onEditingUserChange={(userId) => {
+                  setEditingUserId(userId);
+                  if (userId) {
+                    setShowForm(false);
+                  }
+                }}
+                onRefresh={onRefresh}
+                setNotice={setNotice}
+                title="Students"
+                users={students}
+              />
+            ) : null}
             <PaginationControls
               currentPage={pagination.currentPage}
               onPageChange={pagination.setPage}
@@ -380,6 +407,9 @@ function UserGroup({
       <View style={styles.stackSmall}>
         {users.map((user) => {
           const contactMatches = matchingStudentContacts(data, user);
+          const linkedStudent = data.students.find(
+            (student) => student.profile_id === user.id,
+          );
           const isReviewingApproval = reviewingParentId === user.id;
           const parentMembership = user.role_memberships?.find(
             (membership) => membership.role === "parent",
@@ -404,6 +434,11 @@ function UserGroup({
             <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
               {translate("Account")}: {translate(user.is_active === false ? "Inactive" : "Active")}
             </Text>
+            {linkedStudent ? (
+              <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
+                {translate("Student profile")}: {studentName(linkedStudent)}
+              </Text>
+            ) : null}
             {isPendingParent &&
             onApproveParent &&
             onApprovalReviewChange &&
@@ -469,6 +504,7 @@ function UserGroup({
             ) : null}
             {editingUserId === user.id ? (
               <ManagedUserEditForm
+                data={data}
                 onCancel={() => onEditingUserChange(null)}
                 onRefresh={onRefresh}
                 setNotice={setNotice}
@@ -501,11 +537,13 @@ function UserGroup({
 }
 
 function ManagedUserEditForm({
+  data,
   onCancel,
   onRefresh,
   setNotice,
   user,
 }: {
+  data: AppData;
   onCancel: () => void;
   onRefresh: () => void;
   setNotice: (message: string) => void;
@@ -514,6 +552,9 @@ function ManagedUserEditForm({
   const [fullName, setFullName] = useState(user.full_name);
   const [phoneNumber, setPhoneNumber] = useState(toLocalAlgerianPhone(user.phone_number));
   const [roles, setRoles] = useState<UserRole[]>(user.roles ?? [user.role]);
+  const [studentId, setStudentId] = useState(
+    data.students.find((student) => student.profile_id === user.id)?.id ?? "",
+  );
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -529,6 +570,11 @@ function ManagedUserEditForm({
       return;
     }
 
+    if (roles.includes("student") && !isUuid(studentId)) {
+      setNotice("Select the student profile for this account.");
+      return;
+    }
+
     setIsSaving(true);
     setNotice("");
     try {
@@ -538,6 +584,7 @@ function ManagedUserEditForm({
         ...(newPassword ? { password: newPassword } : {}),
         phoneNumber: normalizeAlgerianPhone(phoneNumber),
         roles,
+        studentId: roles.includes("student") ? studentId : null,
         userId: user.id,
       });
       setNotice("User updated.");
@@ -560,13 +607,21 @@ function ManagedUserEditForm({
         value={phoneNumber}
       />
       <MultiChoiceRow
-        choices={(["parent", "teacher", "admin", "director"] as UserRole[]).map(
+        choices={(["parent", "student", "teacher", "admin", "director"] as UserRole[]).map(
           (role) => ({ label: roleLabels[role], value: role }),
         )}
         label="Roles"
         onChange={(values) => setRoles(values as UserRole[])}
         values={roles}
       />
+      {roles.includes("student") ? (
+        <StudentAccountPicker
+          currentUserId={user.id}
+          data={data}
+          onChange={setStudentId}
+          value={studentId}
+        />
+      ) : null}
       <Field
         label="New password (optional)"
         onChangeText={setNewPassword}
@@ -591,19 +646,75 @@ function ManagedUserEditForm({
   );
 }
 
+function StudentAccountPicker({
+  currentUserId,
+  data,
+  onChange,
+  value,
+}: {
+  currentUserId?: string;
+  data: AppData;
+  onChange: (studentId: string) => void;
+  value: string;
+}) {
+  const [search, setSearch] = useState("");
+  const choices = data.students
+    .filter(
+      (student) =>
+        !student.profile_id ||
+        student.profile_id === currentUserId ||
+        student.id === value,
+    )
+    .filter(
+      (student) =>
+        student.id === value ||
+        (search.trim().length > 0 &&
+          matchesSearch(
+            search,
+            studentName(student),
+            className(data, student.class_id),
+          )),
+    )
+    .map((student) => ({
+      detail: className(data, student.class_id),
+      label: studentName(student),
+      value: student.id,
+    }));
+
+  return (
+    <View style={styles.contactDraft}>
+      <Field
+        label="Search student profiles"
+        onChangeText={setSearch}
+        placeholder="Student name"
+        value={search}
+      />
+      <ChoiceRow
+        choices={choices}
+        emptyText="Search to select a student profile."
+        label="Student profile"
+        onChange={onChange}
+        value={value}
+      />
+    </View>
+  );
+}
+
 function UserForm({
   actor,
+  data,
   initialRole,
   onRefresh,
   setNotice,
 }: {
   actor: Profile;
+  data: AppData;
   initialRole?: UserRole;
   onRefresh: () => void;
   setNotice: (message: string) => void;
 }) {
   const roleOptions = useMemo<UserRole[]>(
-    () => ["parent", "teacher", "admin", "director"],
+    () => ["parent", "student", "teacher", "admin", "director"],
     [],
   );
   const [roles, setRoles] = useState<UserRole[]>([
@@ -614,6 +725,7 @@ function UserForm({
   const [fullName, setFullName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
+  const [studentId, setStudentId] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -622,6 +734,7 @@ function UserForm({
     phoneNumber.trim().length > 0 &&
     password.length > 0 &&
     roles.length > 0 &&
+    (!roles.includes("student") || isUuid(studentId)) &&
     roles.every((role) => canCreateRole(actor.role, role));
 
   const handleSubmit = async () => {
@@ -643,10 +756,12 @@ function UserForm({
         password,
         phoneNumber: normalizeAlgerianPhone(phoneNumber),
         roles,
+        ...(roles.includes("student") ? { studentId } : {}),
       });
       setFullName("");
       setPhoneNumber("");
       setPassword("");
+      setStudentId("");
       setNotice(result.message ?? "User created successfully.");
       onRefresh();
     } catch (error) {
@@ -669,6 +784,24 @@ function UserForm({
         onChange={(values) => setRoles(values as UserRole[])}
         values={roles}
       />
+
+      {roles.includes("student") ? (
+        <StudentAccountPicker
+          data={data}
+          onChange={(nextStudentId) => {
+            setStudentId(nextStudentId);
+            if (!fullName.trim()) {
+              const student = data.students.find(
+                (item) => item.id === nextStudentId,
+              );
+              if (student) {
+                setFullName(studentName(student));
+              }
+            }
+          }}
+          value={studentId}
+        />
+      ) : null}
 
       <Field label="Full name" onChangeText={setFullName} value={fullName} />
       <Field

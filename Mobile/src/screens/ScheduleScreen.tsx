@@ -89,6 +89,18 @@ export function ScheduleScreen({ data, onRefresh, profile, setNotice }: ScreenPr
       );
     }
 
+    if (profile.role === "student") {
+      const classIds = new Set(
+        data.students
+          .filter((student) => student.profile_id === profile.id)
+          .map((student) => student.class_id),
+      );
+
+      return sortSchedules(
+        data.schedules.filter((schedule) => classIds.has(schedule.class_id)),
+      );
+    }
+
     return [];
   }, [canManage, data.classes, data.schedules, data.students, profile.id, profile.role]);
   const filteredSchedules = useMemo(

@@ -202,11 +202,15 @@ begin
     target_class_id, is_published, published_at
   ) values
     ('30000000-0000-0000-0000-000000000001', 'مرحبا بكم في الفصل الدراسي', 'تسير الحصص وفق الجدول الجديد، ونتمنى لجميع الطلاب فصلا موفقا.', director_primary_id, 'all', null, true, now() - interval '2 hours'),
-    ('30000000-0000-0000-0000-000000000002', 'اجتماع الأولياء', 'ندعو الأولياء إلى اجتماع قصير يوم الخميس بعد نهاية آخر حصة.', admin_id, 'parents', null, true, now() - interval '1 day'),
-    ('30000000-0000-0000-0000-000000000003', 'اجتماع تنسيق الأساتذة', 'يبدأ الاجتماع الأسبوعي للأساتذة يوم السبت على الساعة 12:00 في القاعة الكبرى.', director_secondary_id, 'teachers', null, true, now() - interval '2 days'),
+    ('30000000-0000-0000-0000-000000000002', 'اجتماع الأولياء', 'ندعو الأولياء إلى اجتماع قصير يوم الخميس بعد نهاية آخر حصة.', admin_id, 'specific_roles', null, true, now() - interval '1 day'),
+    ('30000000-0000-0000-0000-000000000003', 'اجتماع تنسيق الأساتذة', 'يبدأ الاجتماع الأسبوعي للأساتذة يوم السبت على الساعة 12:00 في القاعة الكبرى.', director_secondary_id, 'specific_roles', null, true, now() - interval '2 days'),
     ('30000000-0000-0000-0000-000000000004', 'خطة مراجعة مجموعة التلاوة', 'يرجى مراجعة سورة الفاتحة والسور الثلاث القصيرة قبل يوم الخميس.', teacher_youcef_id, 'specific_class', beginner_class, true, now() - interval '3 days'),
     ('30000000-0000-0000-0000-000000000005', 'مسابقة التلاوة السنوية', 'فتح التسجيل في مسابقة التلاوة السنوية على مستوى إدارة المدرسة.', director_primary_id, 'all', null, true, now() - interval '14 days'),
     ('30000000-0000-0000-0000-000000000006', 'مسودة إعلان العطلة', 'سيتم تأكيد التواريخ قبل نشر هذا الإعلان.', admin_id, 'all', null, false, now());
+
+  insert into public.announcement_roles (announcement_id, role) values
+    ('30000000-0000-0000-0000-000000000002', 'parent'),
+    ('30000000-0000-0000-0000-000000000003', 'teacher');
 
   insert into public.announcement_reads (announcement_id, user_id, first_seen_at) values
     ('30000000-0000-0000-0000-000000000001', director_secondary_id, now() - interval '1 hour'),

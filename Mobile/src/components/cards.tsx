@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { styles } from "../theme/styles";
 import { useLanguage } from "../i18n/LanguageContext";
 import type { Announcement, AppData, ClassRow, Grade, Student } from "../types";
+import { roleLabels } from "../constants/school";
 import {
   className,
   formatDate,
@@ -127,10 +128,23 @@ export function AnnouncementCard({
   onPress?: () => void;
 }) {
   const { isRTL, translate } = useLanguage();
-  const target =
-    announcement.target_audience === "specific_class"
-      ? className(data, announcement.target_class_id)
-      : translate(titleCase(announcement.target_audience));
+  const target = (() => {
+    if (announcement.target_audience === "specific_class") {
+      return className(data, announcement.target_class_id);
+    }
+
+    if (announcement.target_audience === "specific_roles") {
+      return (announcement.target_roles ?? [])
+        .map((role) => translate(roleLabels[role]))
+        .join(", ");
+    }
+
+    if (announcement.target_audience === "specific_students") {
+      return `${translate("Selected students")} (${announcement.target_student_ids?.length ?? 0})`;
+    }
+
+    return translate("Everyone");
+  })();
 
   return (
     <Pressable

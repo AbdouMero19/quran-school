@@ -12,7 +12,7 @@ export const hasProfileRole = (profile: Profile, role: UserRole) =>
 export const canCreateRole = (actorRole: UserRole, targetRole: UserRole) => {
   return (
     (actorRole === "director" || actorRole === "admin") &&
-    ["director", "admin", "teacher", "parent"].includes(targetRole)
+    ["director", "admin", "teacher", "parent", "student"].includes(targetRole)
   );
 };
 

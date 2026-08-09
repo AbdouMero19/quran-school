@@ -53,6 +53,7 @@ import {
   formatDate,
   gradingTypeName,
   hasProfileRole,
+  isStaff,
   profileName,
   studentParentIds,
   studentName,
@@ -1404,7 +1405,7 @@ export function StudentDetailModal({
   const linkedParentCount = student ? studentParentIds(data, student).length : 0;
   const contactCount = linkedParentCount + standaloneContacts.length;
   const needsApproval = student?.status === "pending";
-  const canChangeStatus = profile.role !== "parent" && !needsApproval;
+  const canChangeStatus = isStaff(profile.role) && !needsApproval;
 
   const handleAbsenceSeen = async (absenceId: string) => {
     try {

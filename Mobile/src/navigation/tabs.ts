@@ -10,6 +10,19 @@ export type TabItem = {
 };
 
 export function getTabs(role: UserRole): TabItem[] {
+  if (role === "student") {
+    return [
+      { key: "overview", label: "Home", icon: "home-outline" },
+      { key: "students", label: "My student profile", icon: "school-outline" },
+      { key: "classes", label: "My class", icon: "library-outline" },
+      { key: "schedule", label: "Schedule", icon: "calendar-outline" },
+      { key: "grades", label: "Grades", icon: "ribbon-outline" },
+      { key: "absences", label: "Absences", icon: "clipboard-outline" },
+      { key: "announcements", label: "News", icon: "notifications-outline" },
+      { key: "profile", label: "My profile", icon: "person-circle-outline" },
+    ];
+  }
+
   if (role === "parent") {
     return [
       { key: "overview", label: "Home", icon: "home-outline" },

@@ -1,4 +1,4 @@
-export type UserRole = "director" | "admin" | "teacher" | "parent";
+export type UserRole = "director" | "admin" | "teacher" | "parent" | "student";
 export type StudentStatus = "active" | "inactive" | "pending" | "graduated" | "withdrawn";
 export type StudentGender = "male" | "female";
 export type GovernmentSchoolLevel =
@@ -20,7 +20,11 @@ export type ParentsMaritalStatus =
   | "not_provided";
 export type ParentRelationship = "father" | "mother" | "other";
 export type GradeType = string;
-export type Audience = "all" | "parents" | "teachers" | "specific_class";
+export type Audience =
+  | "all"
+  | "specific_roles"
+  | "specific_class"
+  | "specific_students";
 export type DayOfWeek =
   | "monday"
   | "tuesday"
@@ -85,6 +89,7 @@ export type ClassRow = {
 
 export type Student = {
   id: string;
+  profile_id?: string | null;
   first_name: string;
   last_name: string;
   date_of_birth: string | null;
@@ -176,6 +181,8 @@ export type Announcement = {
   author_id: string;
   target_audience: Audience;
   target_class_id: string | null;
+  target_roles: UserRole[];
+  target_student_ids: string[];
   is_published: boolean | null;
   published_at: string | null;
 };

@@ -45,6 +45,12 @@ export function StatsScreen({ data }: { data: AppData }) {
           <MetricCard label="Active students" value={String(activeStudents)} />
           <MetricCard label="Pending students" value={String(pendingStudents)} />
           <MetricCard
+            label="Student accounts"
+            value={String(
+              data.profiles.filter((person) => hasProfileRole(person, "student")).length,
+            )}
+          />
+          <MetricCard
             label="Parents"
             value={String(
               data.profiles.filter((person) => hasProfileRole(person, "parent")).length,

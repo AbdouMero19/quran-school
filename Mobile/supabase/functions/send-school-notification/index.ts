@@ -7,7 +7,7 @@ const corsHeaders = {
   "Content-Type": "application/json",
 };
 
-type UserRole = "director" | "admin" | "teacher" | "parent";
+type UserRole = "director" | "admin" | "teacher" | "parent" | "student";
 
 type RequestBody =
   | { announcementId?: string; type: "announcement" }
@@ -119,7 +119,7 @@ Deno.serve(async (request) => {
     const { data: announcement, error } = await adminClient
       .from("announcements")
       .select(
-        "id, title, content, author_id, target_audience, target_class_id, is_published",
+        "id, title, content, author_id, target_audience, target_class_id, is_published, announcement_roles(role), announcement_students(student_id)",
       )
       .eq("id", body.announcementId)
       .single();
@@ -153,20 +153,82 @@ Deno.serve(async (request) => {
     await addActiveRoles(["director", "admin"]);
 
     if (announcement.target_audience === "all") {
-      await addActiveRoles(["director", "admin", "teacher", "parent"]);
-    } else if (announcement.target_audience === "parents") {
-      await addActiveRoles(["parent"]);
-    } else if (announcement.target_audience === "teachers") {
-      await addActiveRoles(["teacher"]);
+      await addActiveRoles(["director", "admin", "teacher", "parent", "student"]);
+    } else if (announcement.target_audience === "specific_roles") {
+      const roles = (announcement.announcement_roles ?? [])
+        .map((target) => target.role as UserRole);
+      if (roles.length > 0) {
+        await addActiveRoles(roles);
+      }
+    } else if (announcement.target_audience === "specific_students") {
+      const studentIds = (announcement.announcement_students ?? []).map(
+        (target) => target.student_id,
+      );
+
+      if (studentIds.length > 0) {
+        const { data: selectedStudents } = await adminClient
+          .from("students")
+          .select("profile_id")
+          .in("id", studentIds)
+          .not("profile_id", "is", null);
+        const studentProfileIds = selectedStudents
+          ?.map((student) => student.profile_id)
+          .filter((profileId): profileId is string => Boolean(profileId)) ?? [];
+
+        if (studentProfileIds.length > 0) {
+          const { data: activeStudents } = await adminClient
+            .from("profile_roles")
+            .select("profile_id")
+            .in("profile_id", studentProfileIds)
+            .eq("role", "student")
+            .eq("is_active", true);
+          activeStudents?.forEach((student) =>
+            recipientIds.add(student.profile_id),
+          );
+        }
+
+        const { data: parentLinks } = await adminClient
+          .from("student_parents")
+          .select("parent_id")
+          .in("student_id", studentIds);
+        const parentIds = parentLinks?.map((link) => link.parent_id) ?? [];
+
+        if (parentIds.length > 0) {
+          const { data: activeParents } = await adminClient
+            .from("profile_roles")
+            .select("profile_id")
+            .in("profile_id", parentIds)
+            .eq("role", "parent")
+            .eq("is_active", true);
+          activeParents?.forEach((parent) =>
+            recipientIds.add(parent.profile_id),
+          );
+        }
+      }
     } else if (
       announcement.target_audience === "specific_class" &&
       announcement.target_class_id
     ) {
       const { data: students } = await adminClient
         .from("students")
-        .select("id")
+        .select("id, profile_id")
         .eq("class_id", announcement.target_class_id);
       const studentIds = students?.map((student) => student.id) ?? [];
+      const studentProfileIds = students
+        ?.map((student) => student.profile_id)
+        .filter((profileId): profileId is string => Boolean(profileId)) ?? [];
+
+      if (studentProfileIds.length > 0) {
+        const { data: activeStudents } = await adminClient
+          .from("profile_roles")
+          .select("profile_id")
+          .in("profile_id", studentProfileIds)
+          .eq("role", "student")
+          .eq("is_active", true);
+        activeStudents?.forEach((student) =>
+          recipientIds.add(student.profile_id),
+        );
+      }
 
       if (studentIds.length > 0) {
         const { data: parentLinks } = await adminClient
@@ -204,7 +266,7 @@ Deno.serve(async (request) => {
           .maybeSingle();
 
         if (activeTeacher) {
-          recipientIds.add(activeTeacher.id);
+          recipientIds.add(activeTeacher.profile_id);
         }
       }
     }

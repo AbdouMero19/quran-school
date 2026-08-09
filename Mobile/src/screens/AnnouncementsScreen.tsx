@@ -8,19 +8,26 @@ import {
   EditButton,
   EmptyState,
   Field,
+  MultiChoiceRow,
   PaginationControls,
   PrimaryButton,
   SearchFilterPanel,
   Section,
   SmallButton,
 } from "../components/ui";
-import { audiences } from "../constants/school";
+import { audiences, roleLabels } from "../constants/school";
 import { usePagination } from "../hooks/usePagination";
 import { markAnnouncementSeen } from "../lib/readReceipts";
 import { sendSchoolNotification } from "../lib/schoolNotifications";
 import { supabase } from "../lib/supabase";
 import { styles } from "../theme/styles";
-import type { Announcement, AppData, Audience, Profile } from "../types";
+import type {
+  Announcement,
+  AppData,
+  Audience,
+  Profile,
+  UserRole,
+} from "../types";
 import { isUuid, nullableUuid } from "../utils/ids";
 import {
   canManageSchool,
@@ -28,8 +35,17 @@ import {
   isStaff,
   matchesSearch,
   profileName,
+  studentName,
   titleCase,
 } from "../utils/school";
+
+const announcementRoles: UserRole[] = [
+  "director",
+  "admin",
+  "teacher",
+  "parent",
+  "student",
+];
 
 type ScreenProps = {
   data: AppData;
@@ -85,6 +101,11 @@ export function AnnouncementsScreen({
             profileName(data, announcement.author_id),
             announcement.target_audience,
             titleCase(announcement.target_audience),
+            ...(announcement.target_roles ?? []).map((role) => roleLabels[role]),
+            ...(announcement.target_student_ids ?? []).map((studentId) => {
+              const student = data.students.find((row) => row.id === studentId);
+              return student ? studentName(student) : "";
+            }),
             className(data, announcement.target_class_id),
             announcement.published_at,
           ),
@@ -290,10 +311,15 @@ function AnnouncementForm({
   const [title, setTitle] = useState(editingAnnouncement?.title ?? "");
   const [content, setContent] = useState(editingAnnouncement?.content ?? "");
   const [audience, setAudience] = useState<Audience>(
-    editingAnnouncement?.target_audience ?? "all",
+    editingAnnouncement?.target_audience === "specific_students"
+      ? "all"
+      : editingAnnouncement?.target_audience ?? "all",
   );
   const [classId, setClassId] = useState(
     editingAnnouncement?.target_class_id ?? classChoices[0]?.value ?? "",
+  );
+  const [targetRoles, setTargetRoles] = useState<UserRole[]>(
+    editingAnnouncement?.target_roles ?? [],
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -301,27 +327,20 @@ function AnnouncementForm({
     setIsSubmitting(true);
     setNotice("");
 
-    const payload = {
-      title: title.trim(),
-      content: content.trim(),
-      author_id: editingAnnouncement?.author_id ?? profile.id,
-      target_audience: audience,
-      target_class_id:
-        audience === "specific_class" ? nullableUuid(classId) : null,
-      is_published: true,
-    };
-    const { data: savedAnnouncement, error } = editingAnnouncement
-      ? await supabase
-          .from("announcements")
-          .update(payload)
-          .eq("id", editingAnnouncement.id)
-          .select("id")
-          .single()
-      : await supabase
-          .from("announcements")
-          .insert(payload)
-          .select("id")
-          .single();
+    const { data: savedAnnouncementId, error } = await supabase.rpc(
+      "save_announcement",
+      {
+        announcement_audience: audience,
+        announcement_content: content.trim(),
+        announcement_title: title.trim(),
+        target_announcement_id: editingAnnouncement?.id ?? null,
+        target_class:
+          audience === "specific_class" ? nullableUuid(classId) : null,
+        target_roles:
+          audience === "specific_roles" ? targetRoles : [],
+        target_students: [],
+      },
+    );
 
     if (error) {
       setNotice(error.message);
@@ -330,10 +349,10 @@ function AnnouncementForm({
         ? "Announcement updated."
         : "Announcement published.";
 
-      if (!editingAnnouncement && savedAnnouncement?.id) {
+      if (!editingAnnouncement && savedAnnouncementId) {
         try {
           await sendSchoolNotification({
-            announcementId: savedAnnouncement.id,
+            announcementId: savedAnnouncementId as string,
             type: "announcement",
           });
         } catch (notificationError) {
@@ -363,9 +382,37 @@ function AnnouncementForm({
           value: target,
         }))}
         label="Audience"
-        onChange={(value) => setAudience(value as Audience)}
+        onChange={(value) => {
+          setAudience(value as Audience);
+          if (value === "all") {
+            setTargetRoles([]);
+          }
+        }}
         value={audience}
       />
+      {audience === "specific_roles" ? (
+        <MultiChoiceRow
+          choices={announcementRoles.map((role) => ({
+            label: roleLabels[role],
+            value: role,
+          }))}
+          label="Target roles"
+          onChange={(values) => {
+            const nextRoles = values.filter((value): value is UserRole =>
+              announcementRoles.includes(value as UserRole),
+            );
+
+            if (nextRoles.length === announcementRoles.length) {
+              setTargetRoles([]);
+              setAudience("all");
+              return;
+            }
+
+            setTargetRoles(nextRoles);
+          }}
+          values={targetRoles}
+        />
+      ) : null}
       {audience === "specific_class" ? (
         <ChoiceRow
           choices={classChoices}
@@ -379,6 +426,7 @@ function AnnouncementForm({
         disabled={
           title.trim().length < 2 ||
           content.trim().length < 2 ||
+          (audience === "specific_roles" && targetRoles.length === 0) ||
           (audience === "specific_class" && !isUuid(classId)) ||
           isSubmitting
         }

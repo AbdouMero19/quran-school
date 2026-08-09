@@ -20,6 +20,11 @@ import type {
 import { canManageSchool } from "../utils/school";
 import { supabase } from "./supabase";
 
+type RawAnnouncement = Omit<Announcement, "target_roles" | "target_student_ids"> & {
+  announcement_roles: Array<{ role: ProfileRoleMembership["role"] }> | null;
+  announcement_students: Array<{ student_id: string }> | null;
+};
+
 export { emptyData };
 
 const fetchBatchSize = 1000;
@@ -157,7 +162,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
     gradingTypes,
     schedules,
     absences,
-    announcements,
+    rawAnnouncements,
     announcementReads,
     absenceReads,
   ] = await Promise.all([
@@ -175,7 +180,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
       supabase
         .from("students")
         .select(
-          "id, first_name, last_name, date_of_birth, gender, government_school_level, orphan_status, parents_marital_status, address, parent_id, class_id, enrollment_date, status, notes",
+          "id, profile_id, first_name, last_name, date_of_birth, gender, government_school_level, orphan_status, parents_marital_status, address, parent_id, class_id, enrollment_date, status, notes",
         )
         .order("last_name")
         .order("id")
@@ -242,11 +247,11 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
         .order("id")
         .range(from, to),
     ),
-    readAllRows<Announcement>((from, to) =>
+    readAllRows<RawAnnouncement>((from, to) =>
       supabase
         .from("announcements")
         .select(
-          "id, title, content, author_id, target_audience, target_class_id, is_published, published_at",
+          "id, title, content, author_id, target_audience, target_class_id, is_published, published_at, announcement_roles(role), announcement_students(student_id)",
         )
         .order("published_at", { ascending: false })
         .order("id")
@@ -271,6 +276,16 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
         ).catch(() => [])
       : Promise.resolve([] as AbsenceRead[]),
   ]);
+
+  const announcements: Announcement[] = rawAnnouncements.map(
+    ({ announcement_roles, announcement_students, ...announcement }) => ({
+      ...announcement,
+      target_roles: (announcement_roles ?? []).map((target) => target.role),
+      target_student_ids: (announcement_students ?? []).map(
+        (target) => target.student_id,
+      ),
+    }),
+  );
 
   const schoolData = {
     profiles: profileRows,

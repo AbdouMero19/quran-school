@@ -16,6 +16,7 @@ import type {
   TabKey,
 } from "../types";
 import { CenteredState } from "../components/ui";
+import { isStaff } from "../utils/school";
 
 type ScreenRouterProps = {
   activeTab: TabKey;
@@ -157,7 +158,7 @@ export function ScreenRouter({
     );
   }
 
-  if (activeTab === "attendance" && profile.role !== "parent") {
+  if (activeTab === "attendance" && isStaff(profile.role)) {
     return (
       <AttendanceScreen
         data={data}

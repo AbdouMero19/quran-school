@@ -7,7 +7,7 @@ const corsHeaders = {
   "Content-Type": "application/json",
 };
 
-type UserRole = "director" | "admin" | "teacher" | "parent";
+type UserRole = "director" | "admin" | "teacher" | "parent" | "student";
 
 type CreateUserBody = {
   fullName?: string;
@@ -15,6 +15,7 @@ type CreateUserBody = {
   phoneNumber?: string;
   role?: UserRole;
   roles?: UserRole[];
+  studentId?: string;
 };
 
 type UpdateUserBody = {
@@ -23,10 +24,17 @@ type UpdateUserBody = {
   password?: string;
   phoneNumber?: string;
   roles?: UserRole[];
+  studentId?: string | null;
   userId?: string;
 };
 
-const allowedRoles: UserRole[] = ["parent", "teacher", "admin", "director"];
+const allowedRoles: UserRole[] = [
+  "parent",
+  "student",
+  "teacher",
+  "admin",
+  "director",
+];
 
 function normalizeRoles(roles: unknown, fallbackRole?: UserRole) {
   const requestedRoles = Array.isArray(roles)
@@ -112,6 +120,7 @@ Deno.serve(async (request) => {
       const phone = normalizeAlgerianPhone(body.phoneNumber ?? "");
       const roles = normalizeRoles(body.roles, body.role);
       const primaryRole = roles[0];
+      const studentId = body.studentId?.trim() ?? "";
 
       if (
         !phone ||
@@ -123,10 +132,28 @@ Deno.serve(async (request) => {
         return json({ error: "The supplied user information is invalid." }, 400);
       }
 
+      let selectedStudent: { id: string; profile_id: string | null } | null = null;
+      if (roles.includes("student")) {
+        if (!studentId) {
+          return json({ error: "Select the student profile for this account." }, 400);
+        }
+
+        const { data: student, error: studentError } = await adminClient
+          .from("students")
+          .select("id, profile_id")
+          .eq("id", studentId)
+          .maybeSingle();
+
+        if (studentError || !student) {
+          return json({ error: "The selected student profile was not found." }, 400);
+        }
+        selectedStudent = student;
+      }
+
       const { data: existingProfile, error: existingProfileError } =
         await adminClient
           .from("profiles")
-          .select("id, full_name")
+          .select("id, full_name, is_active, role")
           .eq("phone_number", phone)
           .maybeSingle();
 
@@ -135,6 +162,16 @@ Deno.serve(async (request) => {
       }
 
       if (existingProfile) {
+        if (
+          selectedStudent?.profile_id &&
+          selectedStudent.profile_id !== existingProfile.id
+        ) {
+          return json(
+            { error: "The selected student already has another login account." },
+            409,
+          );
+        }
+
         const { data: existingRoles, error: existingRoleError } = await adminClient
           .from("profile_roles")
           .select("role")
@@ -167,6 +204,46 @@ Deno.serve(async (request) => {
 
         if (addRoleError) {
           return json({ error: addRoleError.message }, 400);
+        }
+
+        if (roles.includes("student") && selectedStudent) {
+          const { error: linkError } = await adminClient
+            .from("students")
+            .update({ profile_id: existingProfile.id })
+            .eq("id", selectedStudent.id);
+
+          if (linkError) {
+            await adminClient
+              .from("profile_roles")
+              .delete()
+              .eq("profile_id", existingProfile.id)
+              .in("role", missingRoles);
+            return json({ error: linkError.message }, 400);
+          }
+        }
+
+        const newlyActiveRole = missingRoles.find((role) => role !== "parent");
+        if (existingProfile.is_active === false && newlyActiveRole) {
+          const { error: activateError } = await adminClient
+            .from("profiles")
+            .update({ is_active: true, role: newlyActiveRole })
+            .eq("id", existingProfile.id);
+
+          if (activateError) {
+            if (selectedStudent && !selectedStudent.profile_id) {
+              await adminClient
+                .from("students")
+                .update({ profile_id: null })
+                .eq("id", selectedStudent.id)
+                .eq("profile_id", existingProfile.id);
+            }
+            await adminClient
+              .from("profile_roles")
+              .delete()
+              .eq("profile_id", existingProfile.id)
+              .in("role", missingRoles);
+            return json({ error: activateError.message }, 400);
+          }
         }
 
         return json(
@@ -223,6 +300,18 @@ Deno.serve(async (request) => {
         return json({ error: roleError.message }, 400);
       }
 
+      if (roles.includes("student") && selectedStudent) {
+        const { error: linkError } = await adminClient
+          .from("students")
+          .update({ profile_id: authData.user.id })
+          .eq("id", selectedStudent.id);
+
+        if (linkError) {
+          await adminClient.auth.admin.deleteUser(authData.user.id);
+          return json({ error: linkError.message }, 400);
+        }
+      }
+
       return json({ id: authData.user.id, message: "User created successfully." }, 201);
     }
 
@@ -236,6 +325,7 @@ Deno.serve(async (request) => {
       const requestedRoles = body.roles === undefined
         ? null
         : normalizeRoles(body.roles);
+      const requestedStudentId = body.studentId?.trim() || null;
 
       if ((!isSelf && !isManager) || !userId) {
         return json({ error: "You are not allowed to modify this user." }, 403);
@@ -275,6 +365,41 @@ Deno.serve(async (request) => {
 
       if (membershipReadError) {
         return json({ error: membershipReadError.message }, 400);
+      }
+
+      let studentToLink: { id: string; profile_id: string | null } | null = null;
+      if (requestedRoles?.includes("student")) {
+        const { data: currentStudent } = await adminClient
+          .from("students")
+          .select("id, profile_id")
+          .eq("profile_id", userId)
+          .maybeSingle();
+        const studentId = requestedStudentId ?? currentStudent?.id ?? "";
+
+        if (!studentId) {
+          return json({ error: "Select the student profile for this account." }, 400);
+        }
+
+        const { data: selectedStudent, error: selectedStudentError } =
+          await adminClient
+            .from("students")
+            .select("id, profile_id")
+            .eq("id", studentId)
+            .maybeSingle();
+
+        if (selectedStudentError || !selectedStudent) {
+          return json({ error: "The selected student profile was not found." }, 400);
+        }
+        if (
+          selectedStudent.profile_id &&
+          selectedStudent.profile_id !== userId
+        ) {
+          return json(
+            { error: "The selected student already has another login account." },
+            409,
+          );
+        }
+        studentToLink = selectedStudent;
       }
 
       const currentRoleIsActive = targetMemberships?.some(
@@ -376,6 +501,26 @@ Deno.serve(async (request) => {
 
           if (roleDeleteError) {
             return json({ error: roleDeleteError.message }, 400);
+          }
+        }
+
+        const { error: unlinkStudentError } = await adminClient
+          .from("students")
+          .update({ profile_id: null })
+          .eq("profile_id", userId);
+
+        if (unlinkStudentError) {
+          return json({ error: unlinkStudentError.message }, 400);
+        }
+
+        if (studentToLink) {
+          const { error: linkStudentError } = await adminClient
+            .from("students")
+            .update({ profile_id: userId })
+            .eq("id", studentToLink.id);
+
+          if (linkStudentError) {
+            return json({ error: linkStudentError.message }, 400);
           }
         }
       }

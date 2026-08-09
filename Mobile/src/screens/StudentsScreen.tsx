@@ -115,10 +115,13 @@ export function StudentsScreen({
   const [classFilter, setClassFilter] = useState(initialClassFilter ?? "__all");
   const [isExporting, setIsExporting] = useState(false);
   const canRegister = profile.role === "parent" || canManageSchool(profile.role);
+  const canExport = profile.role !== "student";
   const visibleStudents =
     profile.role === "parent"
       ? data.students.filter((student) => isParentOfStudent(data, student, profile.id))
-      : data.students;
+      : profile.role === "student"
+        ? data.students.filter((student) => student.profile_id === profile.id)
+        : data.students;
   const filteredStudents = useMemo(
     () =>
       visibleStudents.filter(
@@ -233,9 +236,16 @@ export function StudentsScreen({
         student={selectedStudent}
       />
       <Section
-        title={profile.role === "parent" ? "My students" : "Students"}
+        title={
+          profile.role === "parent"
+            ? "My students"
+            : profile.role === "student"
+              ? "My student profile"
+              : "Students"
+        }
         action={
-          <View style={styles.studentSectionActions}>
+          canExport || canRegister ? <View style={styles.studentSectionActions}>
+            {canExport ? (
             <Pressable
               accessibilityLabel={translate("Export students to Excel")}
               accessibilityRole="button"
@@ -256,6 +266,7 @@ export function StudentsScreen({
                 {translate(isExporting ? "Exporting..." : "Export Excel")}
               </Text>
             </Pressable>
+            ) : null}
             {canRegister ? (
               <SmallButton
                 label={showForm ? "Close" : "Register student"}
@@ -269,7 +280,7 @@ export function StudentsScreen({
                 }}
               />
             ) : null}
-          </View>
+          </View> : undefined
         }
       >
         {showForm ? (
@@ -328,7 +339,13 @@ export function StudentsScreen({
 
         {visibleStudents.length === 0 ? (
           <EmptyState
-            text={profile.role === "parent" ? "No students registered yet." : "No students found."}
+            text={
+              profile.role === "parent"
+                ? "No students registered yet."
+                : profile.role === "student"
+                  ? "No student profile is linked to this account."
+                  : "No students found."
+            }
           />
         ) : filteredStudents.length === 0 ? (
           <EmptyState text="No students match your search." />

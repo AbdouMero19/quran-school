@@ -126,6 +126,18 @@ export function AbsencesScreen({
       );
     }
 
+    if (profile.role === "student") {
+      const studentIds = new Set(
+        data.students
+          .filter((student) => student.profile_id === profile.id)
+          .map((student) => student.id),
+      );
+
+      return sortAbsences(
+        data.absences.filter((absence) => studentIds.has(absence.student_id)),
+      );
+    }
+
     return [];
   }, [canManage, data, profile.id, profile.role]);
   const filteredAbsences = useMemo(

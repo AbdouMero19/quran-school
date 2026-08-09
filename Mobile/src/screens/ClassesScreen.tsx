@@ -73,6 +73,16 @@ export function ClassesScreen({
       return data.classes.filter((classRow) => studentClassIds.has(classRow.id));
     }
 
+    if (profile.role === "student") {
+      const classIds = new Set(
+        data.students
+          .filter((student) => student.profile_id === profile.id)
+          .map((student) => student.class_id),
+      );
+
+      return data.classes.filter((classRow) => classIds.has(classRow.id));
+    }
+
     return [];
   }, [data, profile.id, profile.role]);
   const filteredClasses = useMemo(
@@ -121,7 +131,7 @@ export function ClassesScreen({
           onOpenClassAnnouncements(classId);
         }}
         onViewStudents={
-          profile.role === "parent"
+          profile.role === "parent" || profile.role === "student"
             ? undefined
             : (classId) => {
                 setSelectedClass(null);
@@ -187,6 +197,8 @@ export function ClassesScreen({
             text={
               profile.role === "parent"
                 ? "No classes found for your students."
+                : profile.role === "student"
+                  ? "No class is assigned to your student profile."
                 : profile.role === "teacher"
                   ? "No classes assigned to you."
                   : "No classes found."
