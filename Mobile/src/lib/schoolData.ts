@@ -20,9 +20,8 @@ import type {
 import { canManageSchool } from "../utils/school";
 import { supabase } from "./supabase";
 
-type RawAnnouncement = Omit<Announcement, "target_roles" | "target_student_ids"> & {
+type RawAnnouncement = Omit<Announcement, "target_roles"> & {
   announcement_roles: Array<{ role: ProfileRoleMembership["role"] }> | null;
-  announcement_students: Array<{ student_id: string }> | null;
 };
 
 export { emptyData };
@@ -251,7 +250,7 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
       supabase
         .from("announcements")
         .select(
-          "id, title, content, author_id, target_audience, target_class_id, is_published, published_at, announcement_roles(role), announcement_students(student_id)",
+          "id, title, content, author_id, target_audience, target_class_id, is_published, published_at, announcement_roles(role)",
         )
         .order("published_at", { ascending: false })
         .order("id")
@@ -278,12 +277,9 @@ export async function fetchSchoolData(currentProfile: Profile): Promise<AppData>
   ]);
 
   const announcements: Announcement[] = rawAnnouncements.map(
-    ({ announcement_roles, announcement_students, ...announcement }) => ({
+    ({ announcement_roles, ...announcement }) => ({
       ...announcement,
       target_roles: (announcement_roles ?? []).map((target) => target.role),
-      target_student_ids: (announcement_students ?? []).map(
-        (target) => target.student_id,
-      ),
     }),
   );
 

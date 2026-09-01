@@ -45,11 +45,7 @@ function HomeTile({
       ]}
     >
       {notificationCount > 0 ? (
-        <View style={styles.homeTileBadge}>
-          <Text style={styles.homeTileBadgeText}>
-            {notificationCount > 99 ? "99+" : notificationCount}
-          </Text>
-        </View>
+        <View style={styles.homeTileBadge} />
       ) : null}
       <Ionicons color="#ffffff" name={item.icon} size={38} />
       <Text

@@ -7,6 +7,7 @@ import { Modal, Platform, Pressable, Text, View } from "react-native";
 
 import { useLanguage } from "../i18n/LanguageContext";
 import { styles } from "../theme/styles";
+import { formatDate as formatDisplayDate } from "../utils/school";
 
 type CalendarFieldProps = {
   label: string;
@@ -21,7 +22,7 @@ function parseDate(value?: string) {
   return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
 }
 
-function formatDate(value: Date) {
+function formatIsoDate(value: Date) {
   const year = value.getFullYear();
   const month = `${value.getMonth() + 1}`.padStart(2, "0");
   const day = `${value.getDate()}`.padStart(2, "0");
@@ -49,7 +50,7 @@ export function CalendarField({
     setIsOpen(false);
 
     if (event.type === "set" && selectedDate) {
-      onChange(formatDate(selectedDate));
+      onChange(formatIsoDate(selectedDate));
     }
   };
 
@@ -69,7 +70,7 @@ export function CalendarField({
             isRTL && styles.rtlText,
           ]}
         >
-          {value || translate("Select a date")}
+          {value ? formatDisplayDate(value, language) : translate("Select a date")}
         </Text>
       </Pressable>
 
@@ -126,7 +127,7 @@ export function CalendarField({
                 </Pressable>
                 <Pressable
                   onPress={() => {
-                    onChange(formatDate(draftDate));
+                    onChange(formatIsoDate(draftDate));
                     setIsOpen(false);
                   }}
                   style={styles.calendarPickerConfirm}

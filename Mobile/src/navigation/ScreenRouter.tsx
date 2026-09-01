@@ -70,6 +70,9 @@ export function ScreenRouter({
             ? navigationTarget.classId
             : undefined
         }
+        onAddStudentGrade={(studentId) =>
+          onNavigate({ createGrade: true, studentId, tab: "grades" })
+        }
         onOpenStudentAbsences={(studentId) =>
           onNavigate({ studentId, tab: "absences" })
         }
@@ -140,6 +143,11 @@ export function ScreenRouter({
     return (
       <GradesScreen
         data={data}
+        initialCreateGrade={
+          navigationTarget?.tab === "grades"
+            ? navigationTarget.createGrade
+            : undefined
+        }
         initialClassFilter={
           navigationTarget?.tab === "grades"
             ? navigationTarget.classId

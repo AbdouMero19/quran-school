@@ -140,6 +140,16 @@ const arabic: Record<string, string> = {
   Location: "المكان",
   "Save schedule": "حفظ الجدول",
   "Update schedule": "تحديث الجدول",
+  "Internet connection needed": "الاتصال بالإنترنت مطلوب",
+  "No internet connection": "لا يوجد اتصال بالإنترنت",
+  "An active internet connection is required to use this application. Please check your Wi-Fi or mobile data.":
+    "يلزم وجود اتصال نشط بالإنترنت لاستخدام هذا التطبيق. يرجى التحقق من اتصال الواي فاي أو بيانات الهاتف.",
+  "Try again": "إعادة المحاولة",
+  "Checking connection...": "جار التحقق من الاتصال...",
+  "The app will automatically resume once connection is restored.":
+    "سيتم استئناف التطبيق تلقائيًا بمجرد استعادة الاتصال.",
+  Disconnected: "غير متصل",
+  Connected: "متصل",
   Edit: "تعديل",
   Free: "فارغ",
   "No classes scheduled": "لا توجد حصص مبرمجة",

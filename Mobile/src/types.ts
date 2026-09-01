@@ -23,8 +23,7 @@ export type GradeType = string;
 export type Audience =
   | "all"
   | "specific_roles"
-  | "specific_class"
-  | "specific_students";
+  | "specific_class";
 export type DayOfWeek =
   | "monday"
   | "tuesday"
@@ -54,6 +53,7 @@ export type ScreenNavigationTarget =
     }
   | {
       classId?: string;
+      createGrade?: boolean;
       studentId?: string;
       tab: "grades" | "absences";
     }
@@ -182,7 +182,6 @@ export type Announcement = {
   target_audience: Audience;
   target_class_id: string | null;
   target_roles: UserRole[];
-  target_student_ids: string[];
   is_published: boolean | null;
   published_at: string | null;
 };

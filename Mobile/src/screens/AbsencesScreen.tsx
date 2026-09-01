@@ -75,7 +75,7 @@ export function AbsencesScreen({
   profile,
   setNotice,
 }: ScreenProps) {
-  const { isRTL, translate } = useLanguage();
+  const { isRTL, language, translate } = useLanguage();
   const initialStudent = data.students.find(
     (student) => student.id === initialStudentId,
   );
@@ -156,7 +156,7 @@ export function AbsencesScreen({
             className(data, absence.class_id),
             profileName(data, absence.teacher_id),
             absence.absence_date,
-            formatDate(absence.absence_date),
+            formatDate(absence.absence_date, language),
             absence.notes,
           )
         );
@@ -280,7 +280,7 @@ export function AbsencesScreen({
                         </View>
                       ) : null}
                       <Text style={[styles.badgeText, isRTL && styles.rtlText]}>
-                        {formatDate(absence.absence_date)}
+                        {formatDate(absence.absence_date, language)}
                       </Text>
                     </View>
                   </View>

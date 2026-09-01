@@ -50,6 +50,7 @@ import {
 type ScreenProps = {
   data: AppData;
   initialClassFilter?: string;
+  onAddStudentGrade: (studentId: string) => void;
   onCreateParent: () => void;
   onOpenStudentAbsences: (studentId: string) => void;
   onOpenStudentGrades: (studentId: string) => void;
@@ -98,6 +99,7 @@ function normalizeContactIdentifier(value: string) {
 export function StudentsScreen({
   data,
   initialClassFilter,
+  onAddStudentGrade,
   onCreateParent,
   onOpenStudentAbsences,
   onOpenStudentGrades,
@@ -221,6 +223,10 @@ export function StudentsScreen({
     <View style={styles.stack}>
       <StudentDetailModal
         data={data}
+        onAddGrade={(studentId) => {
+          setSelectedStudent(null);
+          onAddStudentGrade(studentId);
+        }}
         onRefresh={onRefresh}
         onClose={() => setSelectedStudent(null)}
         onViewAbsences={(studentId) => {

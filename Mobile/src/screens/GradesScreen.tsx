@@ -35,6 +35,7 @@ import {
 type ScreenProps = {
   data: AppData;
   initialClassFilter?: string;
+  initialCreateGrade?: boolean;
   initialStudentId?: string;
   onRefresh: () => void;
   onScrollToTop: () => void;
@@ -45,6 +46,7 @@ type ScreenProps = {
 export function GradesScreen({
   data,
   initialClassFilter,
+  initialCreateGrade,
   initialStudentId,
   onRefresh,
   onScrollToTop,
@@ -52,7 +54,7 @@ export function GradesScreen({
   setNotice,
 }: ScreenProps) {
   const { isRTL, translate } = useLanguage();
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(initialCreateGrade === true);
   const [showTypeManager, setShowTypeManager] = useState(false);
   const [editingGrade, setEditingGrade] = useState<Grade | null>(null);
   const initialStudent = data.students.find(
@@ -172,6 +174,7 @@ export function GradesScreen({
           <GradeForm
             data={data}
             editingGrade={editingGrade}
+            initialStudentId={initialStudentId}
             key={editingGrade?.id ?? "new-grade"}
             onCancel={() => {
               setEditingGrade(null);
@@ -287,6 +290,7 @@ export function GradesScreen({
 function GradeForm({
   data,
   editingGrade,
+  initialStudentId,
   onCancel,
   onRefresh,
   profile,
@@ -294,6 +298,7 @@ function GradeForm({
 }: {
   data: AppData;
   editingGrade: Grade | null;
+  initialStudentId?: string;
   onCancel: () => void;
   onRefresh: () => void;
   profile: Profile;
@@ -303,14 +308,31 @@ function GradeForm({
   const eligibleStudents = data.students.filter(
     (student) => isUuid(student.id) && isUuid(student.class_id),
   );
-  const studentChoices = eligibleStudents.map((student) => ({
-    label: studentName(student),
-    value: student.id,
-    detail: className(data, student.class_id),
-  }));
-  const [studentId, setStudentId] = useState(
-    editingGrade?.student_id ?? studentChoices[0]?.value ?? "",
+  const initialStudent = eligibleStudents.find(
+    (student) => student.id === initialStudentId,
   );
+  const [studentSearch, setStudentSearch] = useState(
+    initialStudent ? studentName(initialStudent) : "",
+  );
+  const [studentId, setStudentId] = useState(
+    editingGrade?.student_id ?? initialStudent?.id ?? "",
+  );
+  const studentChoices = eligibleStudents
+    .filter(
+      (student) =>
+        student.id === studentId ||
+        (studentSearch.trim().length > 0 &&
+          matchesSearch(
+            studentSearch,
+            studentName(student),
+            className(data, student.class_id),
+          )),
+    )
+    .map((student) => ({
+      label: studentName(student),
+      value: student.id,
+      detail: className(data, student.class_id),
+    }));
   const availableGradingTypes = (
     data.gradingTypes.length > 0 ? data.gradingTypes : defaultGradingTypes
   ).filter((type) => type.is_active || type.id === editingGrade?.grade_type);
@@ -358,9 +380,19 @@ function GradeForm({
 
   return (
     <View style={styles.formBox}>
+      <Field
+        label="Search students"
+        onChangeText={setStudentSearch}
+        placeholder="Student name"
+        value={studentSearch}
+      />
       <ChoiceRow
         choices={studentChoices}
-        emptyText="No students assigned to classes."
+        emptyText={
+          eligibleStudents.length === 0
+            ? "No students assigned to classes."
+            : "Search to select students."
+        }
         label="Student"
         onChange={setStudentId}
         value={studentId}

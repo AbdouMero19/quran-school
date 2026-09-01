@@ -34,9 +34,11 @@ import {
   unregisterCurrentPushToken,
 } from "./src/lib/pushNotifications";
 import { hasSupabaseCredentials, supabase } from "./src/lib/supabase";
+import { useNetworkStatus } from "./src/hooks/useNetworkStatus";
 import { ScreenRouter } from "./src/navigation/ScreenRouter";
 import { getTabs } from "./src/navigation/tabs";
 import { LoginScreen } from "./src/screens/LoginScreen";
+import { NoInternetScreen } from "./src/screens/NoInternetScreen";
 import { styles } from "./src/theme/styles";
 import type {
   AppData,
@@ -63,6 +65,10 @@ function SchoolApp() {
   const [isSelectingRole, setIsSelectingRole] = useState(false);
   const [roleSelectionError, setRoleSelectionError] = useState("");
   const contentScrollRef = useRef<ScrollView>(null);
+
+  const { checkConnection, isChecking: isCheckingNetwork, isOffline } =
+    useNetworkStatus();
+  const previousOfflineRef = useRef(false);
 
   const loadData = useCallback(async (currentProfile: Profile) => {
     setIsLoadingData(true);
@@ -136,22 +142,54 @@ function SchoolApp() {
     [loadData],
   );
 
-  useEffect(() => {
-    let isMounted = true;
-
-    const boot = async () => {
+  const boot = useCallback(async () => {
+    setIsBooting(true);
+    try {
       const { data: sessionData } = await supabase.auth.getSession();
-
-      if (!isMounted) {
-        return;
-      }
-
       setSession(sessionData.session);
       if (sessionData.session?.user.id) {
         await loadProfile(sessionData.session.user.id, true);
       }
+    } catch {
+      // Ignored if offline or failed
+    } finally {
       setIsBooting(false);
-    };
+    }
+  }, [loadProfile]);
+
+  const handleRetryConnection = useCallback(async () => {
+    const isOnline = await checkConnection();
+    if (isOnline) {
+      if (session?.user.id) {
+        if (profile) {
+          void loadData(profile);
+        } else {
+          void loadProfile(session.user.id, false);
+        }
+      } else {
+        void boot();
+      }
+    }
+  }, [boot, checkConnection, loadData, loadProfile, profile, session?.user.id]);
+
+  useEffect(() => {
+    if (previousOfflineRef.current && !isOffline) {
+      // Reconnected automatically
+      if (session?.user.id) {
+        if (profile) {
+          void loadData(profile);
+        } else {
+          void loadProfile(session.user.id, false);
+        }
+      } else {
+        void boot();
+      }
+    }
+    previousOfflineRef.current = isOffline;
+  }, [boot, isOffline, loadData, loadProfile, profile, session?.user.id]);
+
+  useEffect(() => {
+    let isMounted = true;
 
     void boot();
 
@@ -177,7 +215,7 @@ function SchoolApp() {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [loadProfile]);
+  }, [boot, loadProfile]);
 
   useEffect(() => {
     if (
@@ -330,6 +368,17 @@ function SchoolApp() {
         <CenteredState
           title="Missing Supabase config"
           body="Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in .env."
+        />
+      </AppFrame>
+    );
+  }
+
+  if (isOffline) {
+    return (
+      <AppFrame>
+        <NoInternetScreen
+          isChecking={isCheckingNetwork}
+          onRetry={() => void handleRetryConnection()}
         />
       </AppFrame>
     );

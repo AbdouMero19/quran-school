@@ -16,21 +16,48 @@ export const canCreateRole = (actorRole: UserRole, targetRole: UserRole) => {
   );
 };
 
-export const formatDate = (value: string | null) => {
+// Algeria determines official Hijri dates by moon sighting. The observational
+// Islamic calendar currently aligns with the Ministry's announced month starts;
+// keep this centralized so an official one-day correction can be applied here.
+const ALGERIAN_HIJRI_CALENDAR = "islamic";
+
+export const formatDate = (
+  value: string | null,
+  language: "en" | "ar" = "en",
+) => {
   if (!value) {
     return "No date";
   }
 
-  const date = new Date(value);
+  const date = new Date(
+    /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value,
+  );
   if (Number.isNaN(date.getTime())) {
     return value;
   }
 
-  return date.toLocaleDateString(undefined, {
+  const locale = language === "ar" ? "ar-DZ" : "en-DZ";
+  const gregorian = new Intl.DateTimeFormat(locale, {
     day: "numeric",
-    month: "short",
+    month: "long",
     year: "numeric",
-  });
+  }).format(date);
+
+  try {
+    const hijri = new Intl.DateTimeFormat(
+      `${locale}-u-ca-${ALGERIAN_HIJRI_CALENDAR}`,
+      {
+        day: "numeric",
+        era: "short",
+        month: "long",
+        year: "numeric",
+      },
+    ).format(date);
+
+    return `${hijri}\n${gregorian}`;
+  } catch {
+    return gregorian;
+  }
 };
 
 export const titleCase = (value: string) =>

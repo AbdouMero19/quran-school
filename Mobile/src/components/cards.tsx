@@ -92,7 +92,7 @@ export function ClassCard({
 }
 
 export function GradeCard({ data, grade }: { data: AppData; grade: Grade }) {
-  const { isRTL, translate } = useLanguage();
+  const { isRTL, language, translate } = useLanguage();
   const student = data.students.find((item) => item.id === grade.student_id);
 
   return (
@@ -107,7 +107,7 @@ export function GradeCard({ data, grade }: { data: AppData; grade: Grade }) {
         {className(data, grade.class_id)} - {gradingTypeName(data, grade.grade_type, isRTL)}
       </Text>
       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
-        {formatDate(grade.evaluation_date)}
+        {formatDate(grade.evaluation_date, language)}
       </Text>
       {grade.notes ? (
         <Text style={[styles.itemBody, isRTL && styles.rtlText]}>{grade.notes}</Text>
@@ -127,7 +127,7 @@ export function AnnouncementCard({
   isUnread?: boolean;
   onPress?: () => void;
 }) {
-  const { isRTL, translate } = useLanguage();
+  const { isRTL, language, translate } = useLanguage();
   const target = (() => {
     if (announcement.target_audience === "specific_class") {
       return className(data, announcement.target_class_id);
@@ -137,10 +137,6 @@ export function AnnouncementCard({
       return (announcement.target_roles ?? [])
         .map((role) => translate(roleLabels[role]))
         .join(", ");
-    }
-
-    if (announcement.target_audience === "specific_students") {
-      return `${translate("Selected students")} (${announcement.target_student_ids?.length ?? 0})`;
     }
 
     return translate("Everyone");
@@ -169,7 +165,7 @@ export function AnnouncementCard({
         </View>
       </View>
       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
-        {formatDate(announcement.published_at)}
+        {formatDate(announcement.published_at, language)}
       </Text>
       <Text style={[styles.itemBody, isRTL && styles.rtlText]}>{announcement.content}</Text>
     </Pressable>

@@ -224,7 +224,7 @@ function GradeHistoryItem({
   onUpdated?: () => void;
   setNotice?: (message: string) => void;
 }) {
-  const { isRTL, translate } = useLanguage();
+  const { isRTL, language, translate } = useLanguage();
   const [isEditing, setIsEditing] = useState(false);
   const [gradeType, setGradeType] = useState<GradeType>(grade.grade_type);
   const [score, setScore] = useState(grade.score);
@@ -268,7 +268,7 @@ function GradeHistoryItem({
       </View>
       <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
         {gradingTypeName(data, grade.grade_type, isRTL)} - {className(data, grade.class_id)} -{" "}
-        {formatDate(grade.evaluation_date)}
+        {formatDate(grade.evaluation_date, language)}
       </Text>
       {student ? (
         <Text style={[styles.itemMeta, isRTL && styles.rtlText]}>
@@ -357,7 +357,7 @@ function AbsenceHistoryItem({
   onUpdated?: () => void;
   setNotice?: (message: string) => void;
 }) {
-  const { isRTL, translate } = useLanguage();
+  const { isRTL, language, translate } = useLanguage();
   const [isEditing, setIsEditing] = useState(false);
   const [absenceDate, setAbsenceDate] = useState(absence.absence_date);
   const [notes, setNotes] = useState(absence.notes ?? "");
@@ -401,7 +401,9 @@ function AbsenceHistoryItem({
       ]}
     >
       <View style={styles.itemHeader}>
-        <Text style={styles.itemTitle}>{formatDate(absence.absence_date)}</Text>
+        <Text style={styles.itemTitle}>
+          {formatDate(absence.absence_date, language)}
+        </Text>
         <View style={styles.itemBadgeGroup}>
           {isUnread ? (
             <View style={styles.unreadPill}>
@@ -1331,6 +1333,7 @@ function ContactManagementForm({
 
 export function StudentDetailModal({
   data,
+  onAddGrade,
   onRefresh,
   onClose,
   onViewAbsences,
@@ -1340,6 +1343,7 @@ export function StudentDetailModal({
   student,
 }: {
   data: AppData;
+  onAddGrade: (studentId: string) => void;
   onRefresh: () => void;
   onClose: () => void;
   onViewAbsences: (studentId: string) => void;
@@ -1348,7 +1352,7 @@ export function StudentDetailModal({
   setNotice: (message: string) => void;
   student: Student | null;
 }) {
-  const { isRTL, translate } = useLanguage();
+  const { isRTL, language, translate } = useLanguage();
   const [isEditingStudent, setIsEditingStudent] = useState(false);
   const [isEditingMedicalInformation, setIsEditingMedicalInformation] =
     useState(false);
@@ -1398,6 +1402,7 @@ export function StudentDetailModal({
     (profile.role === "director" ||
       profile.role === "admin" ||
       (profile.role === "teacher" && classRow?.teacher_id === profile.id));
+  const canAddGrade = canMarkAbsent;
   const canManage = canManageSchool(profile.role);
   const canEditStudent =
     canManage || (profile.role === "parent" && student?.parent_id === profile.id);
@@ -1523,8 +1528,14 @@ export function StudentDetailModal({
               }
             />
             <DetailRow label="Class" value={className(data, student.class_id)} />
-            <DetailRow label="Enrollment" value={formatDate(student.enrollment_date)} />
-            <DetailRow label="Date of birth" value={formatDate(student.date_of_birth)} />
+            <DetailRow
+              label="Enrollment"
+              value={formatDate(student.enrollment_date, language)}
+            />
+            <DetailRow
+              label="Date of birth"
+              value={formatDate(student.date_of_birth, language)}
+            />
             {student.address ? (
               <DetailRow label="Address" value={student.address} />
             ) : null}
@@ -1803,10 +1814,18 @@ export function StudentDetailModal({
                 />
               ))
             )}
-            <SmallButton
-              label="View all grades"
-              onPress={() => onViewGrades(student.id)}
-            />
+            <View style={styles.recordActions}>
+              {canAddGrade ? (
+                <SmallButton
+                  label="Add grade"
+                  onPress={() => onAddGrade(student.id)}
+                />
+              ) : null}
+              <SmallButton
+                label="View all grades"
+                onPress={() => onViewGrades(student.id)}
+              />
+            </View>
           </DetailSection>
 
           {canMarkAbsent ? (

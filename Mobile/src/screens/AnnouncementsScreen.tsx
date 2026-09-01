@@ -35,7 +35,6 @@ import {
   isStaff,
   matchesSearch,
   profileName,
-  studentName,
   titleCase,
 } from "../utils/school";
 
@@ -102,10 +101,6 @@ export function AnnouncementsScreen({
             announcement.target_audience,
             titleCase(announcement.target_audience),
             ...(announcement.target_roles ?? []).map((role) => roleLabels[role]),
-            ...(announcement.target_student_ids ?? []).map((studentId) => {
-              const student = data.students.find((row) => row.id === studentId);
-              return student ? studentName(student) : "";
-            }),
             className(data, announcement.target_class_id),
             announcement.published_at,
           ),
@@ -311,9 +306,7 @@ function AnnouncementForm({
   const [title, setTitle] = useState(editingAnnouncement?.title ?? "");
   const [content, setContent] = useState(editingAnnouncement?.content ?? "");
   const [audience, setAudience] = useState<Audience>(
-    editingAnnouncement?.target_audience === "specific_students"
-      ? "all"
-      : editingAnnouncement?.target_audience ?? "all",
+    editingAnnouncement?.target_audience ?? "all",
   );
   const [classId, setClassId] = useState(
     editingAnnouncement?.target_class_id ?? classChoices[0]?.value ?? "",
@@ -338,7 +331,6 @@ function AnnouncementForm({
           audience === "specific_class" ? nullableUuid(classId) : null,
         target_roles:
           audience === "specific_roles" ? targetRoles : [],
-        target_students: [],
       },
     );
 
